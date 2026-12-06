@@ -1,0 +1,15 @@
+{
+  "name": "放風箏帳本｜日式現代資產儀表板",
+  "short_name": "放風箏帳本",
+  "display": "standalone",
+  "background_color": "#F7F5F0",
+  "theme_color": "#1B2A4A",
+  "icons": [
+    {
+      "src": "assets/ukiyoe_kite_logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
