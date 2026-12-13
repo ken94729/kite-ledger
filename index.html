@@ -421,7 +421,7 @@
                         <div class="flex flex-wrap gap-2 text-xs">
                             <button @click="toggleStrategyChangelog" class="px-3 py-1.5 rounded-lg bg-white border border-[#DDD6C7] font-bold text-[#1B2A4A] cursor-pointer">{{ showStrategyChangelog ? '收合策略版本沿革' : '策略版本沿革' }}</button>
                             <button @click="prepareIGExport('daily')" class="px-3 py-1.5 rounded-lg font-bold cursor-pointer border" :class="igPreview.show && igPreview.kind === 'daily' ? 'bg-[#1B2A4A] text-white border-[#1B2A4A]' : 'bg-white border-[#DDD6C7] text-[#1B2A4A]'">IG 每日戰報輪播（5 頁）</button>
-                            <button @click="prepareIGExport('intro')" class="px-3 py-1.5 rounded-lg font-bold cursor-pointer border" :class="igPreview.show && igPreview.kind === 'intro' ? 'bg-[#1B2A4A] text-white border-[#1B2A4A]' : 'bg-white border-[#DDD6C7] text-[#1B2A4A]'">IG Day 1 介紹輪播（5 頁）</button>
+                            <button @click="prepareIGExport('intro')" class="px-3 py-1.5 rounded-lg font-bold cursor-pointer border" :class="igPreview.show && igPreview.kind === 'intro' ? 'bg-[#1B2A4A] text-white border-[#1B2A4A]' : 'bg-white border-[#DDD6C7] text-[#1B2A4A]'">IG 介紹輪播（5 頁）</button>
                             <button @click="prepareIGExport('weekly')" class="px-3 py-1.5 rounded-lg font-bold cursor-pointer border" :class="igPreview.show && igPreview.kind === 'weekly' ? 'bg-[#1B2A4A] text-white border-[#1B2A4A]' : 'bg-white border-[#DDD6C7] text-[#1B2A4A]'">IG 本週週報輪播（6 頁）</button>
                         </div>
                         <div v-show="showStrategyChangelog" class="rounded-xl border border-[#EFECE4] bg-[#FCFBF8] p-3.5 text-xs whitespace-pre-wrap leading-relaxed text-[#374151] max-h-72 overflow-y-auto">{{ strategyChangelogText || '載入中…' }}</div>
@@ -3846,7 +3846,7 @@ const zeroCards = [
 { group: 'B', returnPct: 0, exposurePct: 0, positionCount: 0, winRate: 0 }
 ];
 {
-const canvas = _igCoverPage(`${mktLabel} AI 實戰 Day 1`, `${date}｜重新起跑`, '策略修正後重新記錄，A/B 同資金、同規則，公開比成績。', zeroCards, 0, total, logoImg, benchLabel, market);
+const canvas = _igCoverPage(`AI 放風箏戰報`, `${mktLabel}｜${date}`, 'A/B 同資金、同規則，公開比成績。', zeroCards, 0, total, logoImg, benchLabel, market);
 pages.push({ title: '封面', imgUrl: canvas.toDataURL('image/png')});
 }
 const section = (title, subtitle, pn, blocks) => {
@@ -3874,10 +3874,10 @@ section('怎麼追蹤', '每日戰報＋每週週報', 5, [
 ['策略來源', ['以 APP 觀念文與課程為主，YT 為輔', '策略修正會公開記錄，不偷改規則']]
 ]);
 const text = [
-`【放風箏 ${mktLabel} AI 實戰 Day 1】2026/12/14 重新起跑`,
+`【AI 放風箏戰報】${mktLabel} 2026/12/14`,
 'A 成值營收池 vs B 榜單人格組，各 NT$100 萬模擬資金，同規則公開比成績。',
 '風度決定水位，紀律決定結果。模擬紀錄，非投資建議。',
-'#放風箏選股 #AI實戰 #風度 #Day1'
+'#放風箏選股 #AI實戰 #風度'
 ].join('\n');
 return { date, pages, text, market, mktLabel};
 };
