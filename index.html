@@ -421,6 +421,7 @@
                         <div class="flex flex-wrap gap-2 text-xs">
                             <button @click="toggleStrategyChangelog" class="px-3 py-1.5 rounded-lg bg-white border border-[#DDD6C7] font-bold text-[#1B2A4A] cursor-pointer">{{ showStrategyChangelog ? '收合策略版本沿革' : '策略版本沿革' }}</button>
                             <button @click="prepareIGExport('daily')" class="px-3 py-1.5 rounded-lg font-bold cursor-pointer border" :class="igPreview.show && igPreview.kind === 'daily' ? 'bg-[#1B2A4A] text-white border-[#1B2A4A]' : 'bg-white border-[#DDD6C7] text-[#1B2A4A]'">IG 每日戰報輪播（5 頁）</button>
+                            <button @click="prepareIGExport('intro')" class="px-3 py-1.5 rounded-lg font-bold cursor-pointer border" :class="igPreview.show && igPreview.kind === 'intro' ? 'bg-[#1B2A4A] text-white border-[#1B2A4A]' : 'bg-white border-[#DDD6C7] text-[#1B2A4A]'">IG Day 1 介紹輪播（5 頁）</button>
                             <button @click="prepareIGExport('weekly')" class="px-3 py-1.5 rounded-lg font-bold cursor-pointer border" :class="igPreview.show && igPreview.kind === 'weekly' ? 'bg-[#1B2A4A] text-white border-[#1B2A4A]' : 'bg-white border-[#DDD6C7] text-[#1B2A4A]'">IG 本週週報輪播（6 頁）</button>
                         </div>
                         <div v-show="showStrategyChangelog" class="rounded-xl border border-[#EFECE4] bg-[#FCFBF8] p-3.5 text-xs whitespace-pre-wrap leading-relaxed text-[#374151] max-h-72 overflow-y-auto">{{ strategyChangelogText || '載入中…' }}</div>
@@ -3832,11 +3833,60 @@ const text = [
 return { date: toDate, pages, text, market, mktLabel};
 };
 
+
+const _buildIGIntroPages = (logoImg, market) => {
+_igCurrentMarket = market;
+const mktLabel = market === 'US' ? '美股' : '台股';
+const benchLabel = market === 'US' ? 'QQQ' : '0050';
+const date = '2026-12-14';
+const total = 5;
+const pages = [];
+const zeroCards = [
+{ group: 'A', returnPct: 0, exposurePct: 0, positionCount: 0, winRate: 0 },
+{ group: 'B', returnPct: 0, exposurePct: 0, positionCount: 0, winRate: 0 }
+];
+{
+const canvas = _igCoverPage(`${mktLabel} AI 實戰 Day 1`, `${date}｜重新起跑`, '策略修正後重新記錄，A/B 同資金、同規則，公開比成績。', zeroCards, 0, total, logoImg, benchLabel, market);
+pages.push({ title: '封面', imgUrl: canvas.toDataURL('image/png')});
+}
+const section = (title, subtitle, pn, blocks) => {
+const { canvas, ctx} = _igPage(title, subtitle, pn, total);
+let y = 300;
+blocks.forEach(([heading, lines]) => { y = _igList(ctx, y, heading, lines); y += 20; });
+pages.push({ title, imgUrl: canvas.toDataURL('image/png')});
+};
+section('這是什麼紀錄', 'AI 模擬實戰，不是真錢', 2, [
+['做法', ['AI 照放風箏策略自動選股、進出場、停損', '台股與美股各 NT$100 萬模擬資金', '每日公開戰報，操作與理由全記錄']],
+['先講清楚', ['模擬紀錄，非投資建議', '不保證獲利，虧損也會照實公布']]
+]);
+section('A/B 對照組', '同資金、同規則，比選股方法', 3, [
+['實驗組 A・成值營收池', ['APP 名單中成交值與營收達標者', '依成交值排序，不看人格標籤']],
+['對照組 B・榜單人格組', ['APP 榜單依打工／上班族／老闆／成長型', '照人格策略進出場']],
+['基準', [`跟 ${benchLabel} 比，跑贏大盤才算數`]]
+]);
+section('操作規則', '風度決定水位，紀律決定結果', 4, [
+['風度水位', ['強風 85%｜陣風 70%｜亂流 45%｜無風 25%']],
+['進場門檻', ['評分 75 分以上、風報比 >= 1.5', '禁當沖，美股打工型僅強風操作']],
+['防守', ['停損分級：打工 -5%／上班族 -7%／老闆 -10%', '老闆型單檔上限 10%，分散不重壓']]
+]);
+section('怎麼追蹤', '每日戰報＋每週週報', 5, [
+['更新節奏', ['每日戰報：風向、觀察名單、操作、戰況', '每週週報：本週結果、最佳最差、下週計畫', '台股與美股分開貼']],
+['策略來源', ['以 APP 觀念文與課程為主，YT 為輔', '策略修正會公開記錄，不偷改規則']]
+]);
+const text = [
+`【放風箏 ${mktLabel} AI 實戰 Day 1】2026/12/14 重新起跑`,
+'A 成值營收池 vs B 榜單人格組，各 NT$100 萬模擬資金，同規則公開比成績。',
+'風度決定水位，紀律決定結果。模擬紀錄，非投資建議。',
+'#放風箏選股 #AI實戰 #風度 #Day1'
+].join('\n');
+return { date, pages, text, market, mktLabel};
+};
+
 const prepareIGExport = (kind) => {
 const build = (logoImg) => {
 // 台美股分開、不同貼文：一次產生台股與美股兩組輪播，預覽切換、下載與文案各自獨立
 const sets = ['TW', 'US'].map(market =>
-kind === 'weekly'? _buildIGWeeklyPages(logoImg, market): _buildIGDailyPages(logoImg, market));
+kind === 'weekly'? _buildIGWeeklyPages(logoImg, market): kind === 'intro'? _buildIGIntroPages(logoImg, market): _buildIGDailyPages(logoImg, market));
 const first = sets[0];
 igPreview.value = { show: true, kind, market: first.market, date: first.date, text: first.text, pages: first.pages, sets, activeSet: 0, msg: ''};
 };
