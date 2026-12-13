@@ -27,7 +27,7 @@
             --sumi: #1E242B;
             --nibi: #68707A;
             --hairline: #E6E1D6;
-            --akane: #C83E37;
+            --akane: #8C2B23;
             --akane-bg: #FDF4F3;
             --tokiwa: #2B7A54;
             --tokiwa-bg: #F2F8F5;
@@ -297,7 +297,7 @@
                                 <span class="jp-stamp text-[11px] font-bold px-2 py-0.5 text-[#8B3A3A]">台美各 100 萬</span>
                                 <span class="text-[11px] px-2 py-0.5 rounded-full bg-[#F2F8F5] text-[#2B7A54] border border-[#CFE6DA] font-bold">與個人帳本 100% 隔離</span>
                             </div>
-                            <p class="text-xs text-[#68707A] mt-1">實驗組 A（放風箏榜單＋核心備援池）vs 對照組 B（嚴格純放風箏榜單）｜含擬真稅費、零股、風險定倉 1.5% 與 +15% 保本分批停利</p>
+                            <p class="text-xs text-[#68707A] mt-1">實驗組 A（成值營收池：APP 榜單中成值＋營收達標入池，不標人格）vs 對照組 B（APP 榜單全體，人格排行）｜盤中每 3 分鐘模擬交易、含擬真稅費、零股、風險定倉 1.5% 與 +15% 保本分批停利</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 text-xs">
                             <button @click="loadAIFundState(true)" :disabled="aiFundLoading"
@@ -335,7 +335,7 @@
                 <!-- 尚未建立狀態提示 -->
                 <section v-if="!aiFundState" class="washi-card p-10 text-center space-y-3">
                     <div class="font-serif-jp text-lg font-bold text-[#1B2A4A]">尚無 AI 實戰模擬基金紀錄</div>
-                    <p class="text-xs text-[#68707A]">系統將於每個交易日盤後自動結算並同步至此，或可於電腦端點擊「立即執行今日 AI 結算」啟動首筆開帳。</p>
+                    <p class="text-xs text-[#68707A]">系統將於交易時段盤中每 3 分鐘模擬交易並同步至此，或可於電腦端點擊「立即執行今日 AI 結算」啟動首筆開帳。</p>
                 </section>
 
                 <template v-else>
@@ -392,12 +392,71 @@
                         </div>
                     </section>
 
+                    <!-- A/B 策略說明、統計指標、策略沿革、IG 匯出 -->
+                    <section class="washi-card p-5 sm:p-6 space-y-4">
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs leading-relaxed">
+                            <div class="rounded-xl border border-[#E6E1D6] p-3.5 bg-[#FCFBF8]">
+                                <div class="font-bold text-[#1B2A4A] mb-1">實驗組 A・成值營收池</div>
+                                <p class="text-[#5B636E]">以 APP 榜單檔數為母體，每日成值＋營收達標者入池，符合幾檔入幾檔、不設檔數上限，依成值排序。門檻：台股成值 &gt;= 5 億、美股成值 &gt;= 5,000 萬美元，且營收創高或年增 &gt;= 30%。非人格排行買進，不標人格；不受人格門檻限制，但風度水位上限照樣管。</p>
+                            </div>
+                            <div class="rounded-xl border border-[#E6E1D6] p-3.5 bg-[#FCFBF8]">
+                                <div class="font-bold text-[#9A7434] mb-1">對照組 B・榜單人格組</div>
+                                <p class="text-[#5B636E]">APP 榜單全體，照人格排行買進，正常顯示人格。共同規則：進場評分門檻 75 分、風報比 &gt;= 1.5、1.5% 風險定倉、單檔 12%-20%、均線破防、+15% 一階停利賣一半並移動保本、+30% 二階停利、高點回吐 8% 移動停利、禁當沖、停損冷卻 5 天。</p>
+                            </div>
+                        </div>
+                        <p class="text-[11px] text-[#68707A]">風度水位：強風 85%／5 檔、陣風 70%／4 檔、亂流 45%／3 檔（不買打工型）、無風 25%／2 檔（僅老闆／成長型）、風度不明 25%／2 檔（僅老闆／成長型）。daemon 盤中每 3 分鐘跑 intraday 模擬交易（僅交易時段），同日戰報操作紀錄會累積。</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div v-for="s in aiFundStats" :key="s.group" class="rounded-xl border border-[#EFECE4] bg-[#FAF8F4] p-3.5 text-xs font-num space-y-1">
+                                <div class="font-bold text-[#1B2A4A] font-sans">組{{ s.group }} 統計（已結算 {{ s.settled }} 筆）</div>
+                                <div class="flex justify-between"><span class="text-[#68707A]">勝率</span><span class="font-bold">{{ s.winRate }}%（{{ s.wins }} 勝 / {{ s.losses }} 敗）</span></div>
+                                <div class="flex justify-between"><span class="text-[#68707A]">賺賠比（平均獲利／平均虧損）</span><span class="font-bold">{{ s.payoffRatio === null ? '—' : s.payoffRatio.toFixed(2) }}</span></div>
+                                <div class="flex justify-between"><span class="text-[#68707A]">滑價壓力估算（0.1% × {{ s.tradeCount }} 筆）</span><span class="font-bold">NT${{ formatNumber(s.slippageTWD) }}（約 {{ s.slippagePct.toFixed(2) }}%）</span></div>
+                                <p v-if="s.settled < 30" class="text-[11px] text-[#9A7434] font-sans font-bold">滿 30 筆已結算交易才具統計參考價值，未滿 30 筆僅供參考。</p>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-2 text-xs">
+                            <button @click="toggleStrategyChangelog" class="px-3 py-1.5 rounded-lg bg-white border border-[#DDD6C7] font-bold text-[#1B2A4A] cursor-pointer">{{ showStrategyChangelog ? '收合策略版本沿革' : '策略版本沿革' }}</button>
+                            <button @click="prepareIGExport('daily')" class="px-3 py-1.5 rounded-lg font-bold cursor-pointer border" :class="igPreview.show && igPreview.kind === 'daily' ? 'bg-[#1B2A4A] text-white border-[#1B2A4A]' : 'bg-white border-[#DDD6C7] text-[#1B2A4A]'">IG 每日戰報輪播（5 頁）</button>
+                            <button @click="prepareIGExport('weekly')" class="px-3 py-1.5 rounded-lg font-bold cursor-pointer border" :class="igPreview.show && igPreview.kind === 'weekly' ? 'bg-[#1B2A4A] text-white border-[#1B2A4A]' : 'bg-white border-[#DDD6C7] text-[#1B2A4A]'">IG 本週週報輪播（6 頁）</button>
+                        </div>
+                        <div v-show="showStrategyChangelog" class="rounded-xl border border-[#EFECE4] bg-[#FCFBF8] p-3.5 text-xs whitespace-pre-wrap leading-relaxed text-[#374151] max-h-72 overflow-y-auto">{{ strategyChangelogText || '載入中…' }}</div>
+                        <div v-if="igPreview.show" class="rounded-xl border border-[#E6E1D6] bg-white p-4 space-y-3">
+                            <div class="flex flex-wrap justify-between items-center gap-2">
+                                <span class="font-bold text-sm text-[#1B2A4A]">IG {{ igPreview.kind === 'weekly' ? '週報' : '每日戰報' }}輪播預覽（台美股分開貼文；共 {{ igPreview.pages.length }} 頁；AI 模擬操作含代號／買賣成本，真實持股不顯示；每頁註明非投資建議）</span>
+                                <span class="inline-flex gap-1.5">
+                                    <button v-for="(set, idx) in igPreview.sets" :key="set.market" @click="igSwitchSet(idx)"
+                                            class="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer border"
+                                            :class="igPreview.activeSet === idx ? (set.market === 'US' ? 'bg-[#8C2B23] text-white border-[#8C2B23]' : 'bg-[#1B2A4A] text-white border-[#1B2A4A]') : 'bg-white text-[#1B2A4A] border-[#DDD6C7]'">
+                                        {{ set.mktLabel }}貼文
+                                    </button>
+                                </span>
+                                <button @click="igPreview.show = false" class="text-[#8A919B] font-bold cursor-pointer">✕</button>
+                            </div>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+                                <div class="flex gap-2 overflow-x-auto pb-2">
+                                    <figure v-for="(page, idx) in igPreview.pages" :key="idx" class="shrink-0">
+                                        <img :src="page.imgUrl" :alt="'IG 第 ' + (idx + 1) + ' 頁 ' + page.title" class="w-[240px] rounded-lg border border-[#E6E1D6]">
+                                        <figcaption class="text-[11px] text-[#68707A] text-center mt-1">{{ idx + 1 }}. {{ page.title }}</figcaption>
+                                    </figure>
+                                </div>
+                                <div class="space-y-2">
+                                    <textarea v-model="igPreview.text" rows="10" class="w-full px-3 py-2 text-xs jp-input"></textarea>
+                                    <div class="flex flex-wrap gap-2 text-xs">
+                                        <button @click="copyIGText" class="px-3 py-1.5 rounded-lg bg-[#1B2A4A] text-white font-bold cursor-pointer">複製 IG 文案</button>
+                                        <button @click="downloadIGImages" class="px-3 py-1.5 rounded-lg bg-white border border-[#DDD6C7] font-bold text-[#1B2A4A] cursor-pointer">下載全部頁面 PNG（1080x1350）</button>
+                                        <span v-if="igPreview.msg" class="font-bold text-[#2B7A54] self-center">{{ igPreview.msg }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
                     <!-- A/B 報酬率走勢對照圖 -->
                     <section class="washi-card p-5 sm:p-6 space-y-4">
                         <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#EAE5DA]">
                             <div>
                                 <h3 class="font-serif-jp text-base font-bold text-[#1B2A4A]">A／B 雙軌累積報酬對照曲線 (%)</h3>
-                                <p class="text-[11px] text-[#8A919B]">對照實驗組 A（混合池）、對照組 B（純榜單）與大盤基準（{{ aiFundMarket === 'US' ? 'QQQ' : (aiFundMarket === 'TW' ? '0050' : '0050＋QQQ 均線') }}）</p>
+                                <p class="text-[11px] text-[#8A919B]">對照實驗組 A（成值營收池）、對照組 B（榜單人格組）與大盤基準（{{ aiFundMarket === 'US' ? 'QQQ' : (aiFundMarket === 'TW' ? '0050' : '0050＋QQQ 均線') }}）</p>
                             </div>
                             <span class="font-num text-[11px] text-[#68707A]">最後更新：{{ (aiFundState.saved_at || '').slice(0, 16).replace('T', ' ') }}｜匯率 {{ Number(aiFundState.exchange_rate || 32).toFixed(3) }}</span>
                         </div>
@@ -440,8 +499,8 @@
                                                 <div class="text-[10px] text-[#8A919B] mt-0.5">進場 {{ pos.entry_date }}｜{{ pos.entry_reason }}</div>
                                             </td>
                                             <td class="p-3 whitespace-nowrap">
-                                                <span class="px-2 py-0.5 rounded bg-[#EEF2F9] text-[#1B2A4A] font-bold">{{ pos.persona }}</span>
-                                                <span class="ml-1 text-[10px] text-[#8A919B]">{{ pos.source === 'APP_WATCHLIST' ? 'APP榜' : '核心池' }}</span>
+                                                <span class="px-2 py-0.5 rounded bg-[#EEF2F9] text-[#1B2A4A] font-bold">{{ aiPersonaLabel(pos) }}</span>
+                                                <span class="ml-1 text-[10px] text-[#8A919B]">{{ aiSourceLabel(pos) }}</span>
                                                 <div v-if="pos.scaled_out" class="text-[10px] text-[#2B7A54] font-bold mt-1">已一階停利 50%・保本中</div>
                                             </td>
                                             <td class="p-3 text-right font-num font-bold text-[#B89558]">{{ Number(pos.entry_score || 0).toFixed(0) }} 分</td>
@@ -461,7 +520,7 @@
                                                 <div class="text-[11px]" :class="pos.roi >= 0 ? 'tw-profit-text' : 'tw-loss-text'">{{ pos.roi >= 0 ? '+' : '' }}{{ pos.roi.toFixed(2) }}%</div>
                                             </td>
                                             <td class="p-3 text-right font-num whitespace-nowrap">
-                                                <div class="font-bold text-[#C83E37]">{{ pos.market === 'US' ? '$' : '' }}{{ Number(pos.stop_loss_price).toFixed(2) }}</div>
+                                                <div class="font-bold text-[#8C2B23]">{{ pos.market === 'US' ? '$' : '' }}{{ Number(pos.stop_loss_price).toFixed(2) }}</div>
                                                 <div class="text-[10px] text-[#8A919B]">目標 {{ Number(pos.take_profit_price || 0).toFixed(2) }}</div>
                                             </td>
                                         </tr>
@@ -476,7 +535,7 @@
                                             <div class="flex items-center gap-1.5 flex-wrap">
                                                 <span class="px-1.5 py-0.5 rounded text-[10px] font-bold text-white" :class="pos.group === 'A' ? 'bg-[#1B2A4A]' : 'bg-[#B89558]'">組{{ pos.group }}</span>
                                                 <span class="font-bold text-[#1B2A4A] text-sm">{{ pos.symbol }} {{ pos.name }}</span>
-                                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-[#EEF2F9] text-[#1B2A4A] font-bold">{{ pos.persona }}</span>
+                                                <span class="text-[10px] px-1.5 py-0.5 rounded bg-[#EEF2F9] text-[#1B2A4A] font-bold">{{ aiPersonaLabel(pos) }}</span>
                                                 <span class="text-[10px] font-num font-bold text-[#B89558]">{{ Number(pos.entry_score || 0).toFixed(0) }}分</span>
                                             </div>
                                             <div class="text-[11px] text-[#8A919B] mt-0.5">{{ pos.entry_date }}｜防守 {{ Number(pos.stop_loss_price).toFixed(2) }}</div>
@@ -512,7 +571,7 @@
                                     <div class="flex items-center gap-2 flex-wrap">
                                         <span class="font-num font-bold text-sm text-[#1B2A4A]">{{ rep.date }}</span>
                                         <span class="px-2 py-0.5 rounded text-[11px] font-bold" :class="rep.market === 'TW' ? 'bg-[#1B2A4A] text-white' : 'bg-[#2B7A54] text-white'">{{ rep.market === 'TW' ? '台股盤後' : '美股盤後' }}</span>
-                                        <span class="px-2 py-0.5 rounded text-[11px] bg-[#FCF9F2] text-[#9A7434] border border-[#E7D4B5] font-bold">{{ rep.wind_regime }} ({{ rep.wind_source }})</span>
+                                        <span class="px-2 py-0.5 rounded text-[11px] bg-[#FCF9F2] text-[#9A7434] border border-[#E7D4B5] font-bold">{{ windRegimeLabel(rep.wind_regime) }} ({{ rep.wind_source }})</span>
                                     </div>
                                     <div class="font-num text-xs flex flex-wrap items-center gap-3">
                                         <span class="text-[#1B2A4A] font-bold">組A {{ rep.market === 'US' ? 'US$' : 'NT$' }}{{ formatNumber(rep.group_a_summary?.equity || 0, false, false, rep.market === 'US' ? 2 : 0) }} ({{ (rep.group_a_summary?.return_pct || 0) >= 0 ? '+' : '' }}{{ Number(rep.group_a_summary?.return_pct || 0).toFixed(2) }}%)</span>
@@ -524,7 +583,7 @@
                                 <div v-show="isAIReportExpanded(rep.date + '_' + rep.market, idx)" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-1">
                                     <div class="rounded-xl border border-[#E6E1D6] p-3.5 bg-white space-y-2">
                                         <div class="font-bold text-[#1B2A4A] flex justify-between">
-                                            <span>實驗組 A（混合進階池）操作明細</span>
+                                            <span>實驗組 A（成值營收池）操作明細</span>
                                             <span class="font-num text-[#68707A]">水位 {{ Number(rep.group_a_summary?.exposure_pct || 0).toFixed(1) }}%</span>
                                         </div>
                                         <ul class="space-y-1 text-[#374151]">
@@ -533,14 +592,14 @@
                                         <div v-if="(rep.top_candidates_a || []).length" class="pt-2 border-t border-[#EFECE4]">
                                             <div class="text-[10px] font-bold text-[#8A919B] mb-1">當日評分前段觀察名單</div>
                                             <div v-for="c in rep.top_candidates_a.slice(0, 3)" :key="c.symbol" class="flex justify-between text-[11px] font-num py-0.5">
-                                                <span class="font-bold text-[#1B2A4A]">{{ c.symbol }} {{ c.name }} ({{ c.persona }})</span>
+                                                <span class="font-bold text-[#1B2A4A]">{{ c.symbol }} {{ c.name }} ({{ aiPersonaLabel(c) }})</span>
                                                 <span class="text-[#B89558] font-bold">{{ c.score }}分</span>
                                             </div>
                                         </div>
                                     </div>
                                     <div class="rounded-xl border border-[#E6E1D6] p-3.5 bg-white space-y-2">
                                         <div class="font-bold text-[#9A7434] flex justify-between">
-                                            <span>對照組 B（純放風箏榜單）操作明細</span>
+                                            <span>對照組 B（榜單人格組）操作明細</span>
                                             <span class="font-num text-[#68707A]">水位 {{ Number(rep.group_b_summary?.exposure_pct || 0).toFixed(1) }}%</span>
                                         </div>
                                         <ul class="space-y-1 text-[#374151]">
@@ -549,7 +608,7 @@
                                         <div v-if="(rep.top_candidates_b || []).length" class="pt-2 border-t border-[#EFECE4]">
                                             <div class="text-[10px] font-bold text-[#8A919B] mb-1">當日評分前段觀察名單</div>
                                             <div v-for="c in rep.top_candidates_b.slice(0, 3)" :key="c.symbol" class="flex justify-between text-[11px] font-num py-0.5">
-                                                <span class="font-bold text-[#1B2A4A]">{{ c.symbol }} {{ c.name }} ({{ c.persona }})</span>
+                                                <span class="font-bold text-[#1B2A4A]">{{ c.symbol }} {{ c.name }} ({{ aiPersonaLabel(c) }})</span>
                                                 <span class="text-[#B89558] font-bold">{{ c.score }}分</span>
                                             </div>
                                         </div>
@@ -559,35 +618,57 @@
                         </div>
                     </section>
 
-                    <!-- 模擬交易歷史明細 -->
+                    <!-- 模擬交易歷史明細（年/月/日三層收合） -->
                     <section class="washi-card overflow-hidden">
-                        <div class="px-5 py-3.5 bg-[#FAF8F4] border-b border-[#EAE5DA] flex justify-between items-center">
+                        <div class="px-5 py-3.5 bg-[#FAF8F4] border-b border-[#EAE5DA] flex flex-wrap justify-between items-center gap-2">
                             <h3 class="font-serif-jp text-base font-bold text-[#1B2A4A]">AI 模擬成交明細（最近 {{ aiFundTrades.length }} 筆）</h3>
-                            <span class="text-[11px] text-[#8A919B]">已扣除手續費與證交稅</span>
+                            <div class="flex items-center gap-2 text-xs">
+                                <span class="text-[11px] text-[#8A919B]">已扣除手續費與證交稅・日期以市場當地日期為準</span>
+                                <button @click="setAllTradeNodes(true)" class="px-2.5 py-1 rounded-lg bg-white border border-[#DDD6C7] font-bold text-[#1B2A4A] cursor-pointer">全部展開</button>
+                                <button @click="setAllTradeNodes(false)" class="px-2.5 py-1 rounded-lg bg-white border border-[#DDD6C7] font-bold text-[#5B636E] cursor-pointer">全部收合</button>
+                            </div>
                         </div>
                         <div v-if="aiFundTrades.length === 0" class="p-8 text-center text-sm text-[#8A919B]">尚無成交紀錄</div>
-                        <div v-else class="overflow-x-auto">
-                            <table class="w-full text-left border-collapse text-xs">
-                                <thead>
-                                    <tr class="bg-[#F7F5F0] border-b border-[#E6E1D6] text-[#68707A] whitespace-nowrap">
-                                        <th class="p-3">日期／組別</th>
-                                        <th class="p-3">動作／標的</th>
-                                        <th class="p-3 text-right">股數 × 成交價</th>
-                                        <th class="p-3 text-right">成交金額</th>
-                                        <th class="p-3 text-right">稅費</th>
-                                        <th class="p-3 text-right">已實現淨損益</th>
-                                        <th class="p-3">AI 決策理由</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-[#EFECE4]">
-                                    <tr v-for="t in aiFundTrades" :key="t.id" class="hover:bg-[#FCFBF8]">
+                        <div v-else class="divide-y divide-[#EFECE4]">
+                            <div v-for="year in aiFundTradesGrouped" :key="year.key">
+                                <button @click="toggleTradeNode(year.key)" class="w-full flex flex-wrap justify-between items-center gap-2 px-5 py-3 bg-[#F7F5F0] text-left cursor-pointer">
+                                    <span class="font-serif-jp font-bold text-[#1B2A4A]">{{ isTradeNodeExpanded(year.key) ? '▼' : '▶' }} {{ year.label }}</span>
+                                    <span class="font-num text-xs text-[#68707A]">{{ year.count }} 筆（A {{ year.aCount }} / B {{ year.bCount }}）・已實現 NT${{ formatNumber(year.realized, true) }}</span>
+                                </button>
+                                <div v-show="isTradeNodeExpanded(year.key)">
+                                    <div v-for="month in year.months" :key="month.key">
+                                        <button @click="toggleTradeNode(month.key)" class="w-full flex flex-wrap justify-between items-center gap-2 px-6 py-2.5 bg-[#FCFBF8] text-left cursor-pointer">
+                                            <span class="font-bold text-sm text-[#1B2A4A]">{{ isTradeNodeExpanded(month.key) ? '▼' : '▶' }} {{ month.label }}</span>
+                                            <span class="font-num text-xs text-[#68707A]">{{ month.count }} 筆（A {{ month.aCount }} / B {{ month.bCount }}）・已實現 NT${{ formatNumber(month.realized, true) }}</span>
+                                        </button>
+                                        <div v-show="isTradeNodeExpanded(month.key)">
+                                            <div v-for="day in month.days" :key="day.key">
+                                                <button @click="toggleTradeNode(day.key)" class="w-full flex flex-wrap justify-between items-center gap-2 px-7 py-2 bg-white text-left cursor-pointer">
+                                                    <span class="font-num font-bold text-xs text-[#374151]">{{ isTradeNodeExpanded(day.key) ? '▼' : '▶' }} {{ day.label }}</span>
+                                                    <span class="font-num text-[11px] text-[#8A919B]">{{ day.count }} 筆（A {{ day.aCount }} / B {{ day.bCount }}）・已實現 NT${{ formatNumber(day.realized, true) }}</span>
+                                                </button>
+                                                <div v-show="isTradeNodeExpanded(day.key)" class="overflow-x-auto">
+                                                    <table class="w-full text-left border-collapse text-xs">
+                                                        <thead>
+                                                            <tr class="bg-[#F7F5F0] border-b border-[#E6E1D6] text-[#68707A] whitespace-nowrap">
+                                                                <th class="p-3">日期／組別</th>
+                                                                <th class="p-3">動作／標的</th>
+                                                                <th class="p-3 text-right">股數 × 成交價</th>
+                                                                <th class="p-3 text-right">成交金額</th>
+                                                                <th class="p-3 text-right">稅費</th>
+                                                                <th class="p-3 text-right">已實現淨損益</th>
+                                                                <th class="p-3">AI 決策理由</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody class="divide-y divide-[#EFECE4]">
+                                                            <tr v-for="t in day.trades" :key="t.id" class="hover:bg-[#FCFBF8]">
                                         <td class="p-3 font-num whitespace-nowrap">
                                             <span class="font-bold text-[#1B2A4A]">{{ t.date }}</span>
                                             <span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold text-white" :class="t.group === 'A' ? 'bg-[#1B2A4A]' : 'bg-[#B89558]'">組{{ t.group }}</span>
                                         </td>
                                         <td class="p-3 whitespace-nowrap">
                                             <span class="px-1.5 py-0.5 rounded text-[10px] font-bold mr-1"
-                                                  :class="t.action === 'BUY' ? 'bg-[#F2F8F5] text-[#2B7A54]' : (t.action === 'SCALE_OUT' ? 'bg-[#FCF9F2] text-[#9A7434]' : 'bg-[#FDF4F3] text-[#C83E37]')">
+                                                  :class="t.action === 'BUY' ? 'bg-[#F2F8F5] text-[#2B7A54]' : (t.action === 'SCALE_OUT' ? 'bg-[#FCF9F2] text-[#9A7434]' : 'bg-[#FDF4F3] text-[#8C2B23]')">
                                                 {{ t.action === 'BUY' ? '買進' : (t.action === 'SCALE_OUT' ? '一階停利' : '賣出') }}
                                             </span>
                                             <span class="font-bold text-[#1B2A4A]">{{ t.symbol }}</span>
@@ -605,8 +686,14 @@
                                         </td>
                                         <td class="p-3 text-[#5B636E] max-w-xs truncate" :title="t.reason">{{ t.reason }}</td>
                                     </tr>
-                                </tbody>
-                            </table>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </section>
                 </template>
@@ -747,7 +834,7 @@
                                     <td class="px-4 py-2.5 text-right">US${{ formatNumber(pt.usNetWorthUSD, false, false, 2) }}</td>
                                     <td class="px-4 py-2.5 text-right text-[#68707A]">{{ pt.exchangeRate || '-' }}</td>
                                     <td class="px-4 py-2.5 text-center">
-                                        <button @click="deleteEquityPoint(pt.date)" class="text-[#9CA3AF] hover:text-[#C83E37] cursor-pointer" title="刪除">✕</button>
+                                        <button @click="deleteEquityPoint(pt.date)" class="text-[#9CA3AF] hover:text-[#8C2B23] cursor-pointer" title="刪除">✕</button>
                                     </td>
                                 </tr>
                             </tbody>
@@ -868,8 +955,8 @@
                     </div>
                     <div class="washi-card p-5 border-t-4"
                          :class="exposureScope === 'MORTGAGE'
-                            ? (activeScopeSummary.coveragePct >= 105 ? 'border-t-[#2B7A54] bg-[#F2F8F5]' : (activeScopeSummary.coveragePct >= 95 ? 'border-t-[#B89558] bg-[#FCF9F2]' : 'border-t-[#C83E37] bg-[#FDF4F3]'))
-                            : (activeScopeSummary.exposurePct > 150 ? 'border-t-[#C83E37] bg-[#FDF4F3]' : (activeScopeSummary.exposurePct > 100 ? 'border-t-[#B89558] bg-[#FCF9F2]' : 'border-t-[#2B7A54] bg-[#F2F8F5]'))">
+                            ? (activeScopeSummary.coveragePct >= 105 ? 'border-t-[#2B7A54] bg-[#F2F8F5]' : (activeScopeSummary.coveragePct >= 95 ? 'border-t-[#B89558] bg-[#FCF9F2]' : 'border-t-[#8C2B23] bg-[#FDF4F3]'))
+                            : (activeScopeSummary.exposurePct > 150 ? 'border-t-[#8C2B23] bg-[#FDF4F3]' : (activeScopeSummary.exposurePct > 100 ? 'border-t-[#B89558] bg-[#FCF9F2]' : 'border-t-[#2B7A54] bg-[#F2F8F5]'))">
                         <span class="text-xs font-bold text-[#68707A] block mb-1.5">
                             {{ exposureScope === 'MORTGAGE' ? '房貸資產覆蓋率' : '曝險比率 (曝險÷淨值)' }}
                         </span>
@@ -932,7 +1019,96 @@
                             <div class="text-[11px] text-[#8A919B] font-bold">{{ activeScopeMeta.debtLabel }}</div>
                             <div class="font-num font-bold tw-profit-text mt-0.5">- NT${{ formatNumber(activeScopeSummary.debts) }}</div>
                         </div>
-                        <span class="jp-hanko text-[#C83E37] bg-[#FDF4F3]">債</span>
+                        <span class="jp-hanko text-[#8C2B23] bg-[#FDF4F3]">債</span>
+                    </div>
+                </section>
+
+                <!-- 資產分布甜甜圈圖 + ETF 150% 再平衡 + 壓力測試 -->
+                <section class="washi-card p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#EAE5DA]">
+                        <div>
+                            <h2 class="font-serif-jp text-base sm:text-lg font-bold text-[#1B2A4A] tracking-wide">資產分布</h2>
+                            <p class="text-xs text-[#68707A] mt-0.5">隨曝險視角連動；現金／其他為表列「其他資產」項目</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <div class="flex gap-1.5 bg-[#EFECE4] p-1 rounded-xl">
+                                <button @click="donutMode = 'VALUE'" :class="donutMode === 'VALUE' ? 'bg-[#1B2A4A] text-white font-bold shadow-sm' : 'text-[#5B636E]'" class="px-3 py-1.5 rounded-lg cursor-pointer">市值分布（本金）</button>
+                                <button @click="donutMode = 'EXPOSURE'" :class="donutMode === 'EXPOSURE' ? 'bg-[#1B2A4A] text-white font-bold shadow-sm' : 'text-[#5B636E]'" class="px-3 py-1.5 rounded-lg cursor-pointer">曝險分布（含槓桿）</button>
+                            </div>
+                            <label class="inline-flex items-center gap-1.5 font-bold text-[#5B636E] cursor-pointer">
+                                <input type="checkbox" v-model="donutIncludeCash" class="cursor-pointer"> 含現金／其他資產
+                            </label>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+                        <div class="relative h-[260px] w-full max-w-[360px] mx-auto">
+                            <canvas id="exposureDonutCanvas"></canvas>
+                            <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                                <span class="text-[11px] text-[#8A919B] font-bold">{{ exposureDonutData.drill ? exposureDonutData.drill.label : (donutMode === 'EXPOSURE' ? '總曝險' : '總市值') }}</span>
+                                <span class="font-num text-lg font-bold text-[#1B2A4A]">NT${{ formatNumber(exposureDonutData.drill ? exposureDonutData.drill.value : exposureDonutData.total) }}</span>
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            <template v-if="exposureDonutData.drill">
+                                <button @click="donutDrillCategory = ''" class="text-xs font-bold text-[#1B2A4A] cursor-pointer">← 返回全部資產</button>
+                                <div v-for="c in exposureDonutData.drill.children" :key="c.label" class="flex items-center justify-between gap-3 rounded-lg border border-[#EFECE4] bg-[#FCFBF8] px-3.5 py-2.5 text-xs">
+                                    <span class="inline-flex items-center gap-2 font-bold text-[#1B2A4A]">
+                                        <span class="w-3 h-3 rounded-sm shrink-0" :style="{ backgroundColor: c.color }"></span>{{ c.label }}
+                                    </span>
+                                    <span class="font-num text-right">
+                                        <strong>NT${{ formatNumber(c.value) }}</strong>
+                                        <span class="text-[#8A919B] block">佔{{ exposureDonutData.drill.label }} {{ c.pctOfCategory.toFixed(1) }}%・佔總資產 {{ c.pctOfTotal.toFixed(1) }}%</span>
+                                    </span>
+                                </div>
+                                <p v-if="!exposureDonutData.drill.children.length" class="text-xs text-[#8A919B]">此大項尚無持股明細。</p>
+                            </template>
+                            <template v-else>
+                                <div v-for="seg in exposureDonutData.segments" :key="seg.key" @click="seg.children.length && (donutDrillCategory = seg.key)"
+                                     class="flex items-center justify-between gap-3 rounded-lg border border-[#EFECE4] bg-[#FCFBF8] px-3.5 py-2.5 text-xs"
+                                     :class="seg.children.length ? 'cursor-pointer hover:bg-[#F7F5F0]' : ''" :title="seg.children.length ? '點看持股明細' : ''">
+                                    <span class="inline-flex items-center gap-2 font-bold text-[#1B2A4A]">
+                                        <span class="w-3 h-3 rounded-sm shrink-0" :style="{ backgroundColor: seg.color }"></span>{{ seg.label }}
+                                        <span v-if="seg.children.length" class="text-[10px] text-[#8A919B] font-normal">{{ seg.children.length }} 檔 ›</span>
+                                    </span>
+                                    <span class="font-num text-right">
+                                        <strong>NT${{ formatNumber(seg.value) }}</strong>
+                                        <span class="text-[#8A919B] block">{{ seg.pct.toFixed(1) }}%</span>
+                                    </span>
+                                </div>
+                            </template>
+                            <p v-if="exposureDonutData.total <= 0" class="text-xs text-[#8A919B]">資料不足：此視角尚無可分布資產。</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                        <div class="rounded-xl border border-[#E6E1D6] bg-[#FCF9F2] p-4 text-xs leading-relaxed space-y-1.5">
+                            <div class="font-bold text-sm text-[#1B2A4A]">ETF 150% 再平衡建議</div>
+                            <p class="text-[#5B636E]">目標：50% 1x + 50% 2x，常態 150% 曝險，140%-160% 為緩衝區間。目前 ETF 有效曝險 <strong class="font-num text-[#1B2A4A]">{{ etfRebalance.currentPct === null ? '資料不足' : etfRebalance.currentPct.toFixed(1) + '%' }}</strong>（1x NT${{ formatNumber(etfRebalance.val1x) }}／2x NT${{ formatNumber(etfRebalance.val2x) }}）。</p>
+                            <p class="text-[#5B636E]">{{ etfRebalance.advice }}</p>
+                            <p class="text-[#5B636E]">現金流優先補低比重，減少換股稅費與滑價；曝險達 160% 以上，分批將超額 2x 轉回 1x；大盤回檔 -10%／-20% 依原定節奏與趨勢濾網分批調整。</p>
+                            <p class="text-[#8C2B23] font-bold">風險標示：2x 槓桿 ETF 有波動耗損與最大回撤風險，不適合長期持有。</p>
+                        </div>
+                        <div class="rounded-xl border border-[#E6E1D6] bg-white p-4 text-xs space-y-2">
+                            <button @click="showStressTest = !showStressTest" class="w-full flex justify-between items-center font-bold text-sm text-[#1B2A4A] cursor-pointer">
+                                <span>極端下跌壓力測試（-15% / -25% / -35%）</span><span>{{ showStressTest ? '▲' : '▼' }}</span>
+                            </button>
+                            <div v-show="showStressTest" class="space-y-2">
+                                <div v-for="s in stressTestRows" :key="s.dropPct" class="rounded-lg border px-3 py-2.5 font-num"
+                                     :class="s.coveragePct !== null && s.coveragePct < 110 ? 'border-[#E6C7C4] bg-[#FDF4F3]' : (s.coveragePct !== null && s.coveragePct < 120 ? 'border-[#E7D4B5] bg-[#FCF9F2]' : 'border-[#EFECE4] bg-[#FCFBF8]')">
+                                    <div class="flex flex-wrap justify-between gap-2">
+                                        <span class="font-bold text-[#1B2A4A]">下跌 {{ s.dropPct }}%</span>
+                                        <span>淨資產 NT${{ formatNumber(s.netWorth) }}（<span :class="s.netChange >= 0 ? 'tw-loss-text' : 'tw-profit-text'">{{ formatNumber(s.netChange, true) }}</span>）</span>
+                                    </div>
+                                    <div class="mt-1 flex flex-wrap justify-between gap-2">
+                                        <span class="text-[#68707A]">專戶資產 NT${{ formatNumber(s.assets) }}</span>
+                                        <span v-if="s.coveragePct === null" class="text-[#8A919B]">覆蓋率：資料不足（無房貸餘額）</span>
+                                        <span v-else class="font-bold" :class="s.coveragePct < 110 ? 'text-[#8C2B23]' : (s.coveragePct < 120 ? 'text-[#9A7434]' : 'text-[#2B7A54]')">
+                                            覆蓋率 {{ s.coveragePct.toFixed(1) }}%{{ s.coveragePct < 110 ? '（危險 <110%）' : (s.coveragePct < 120 ? '（警戒 <120%）' : '') }}
+                                        </span>
+                                    </div>
+                                </div>
+                                <p class="text-[11px] text-[#8A919B]">覆蓋率 = 專戶資產 ÷ 房貸餘額；&lt;120% 警戒、&lt;110% 危險。試算以目前視角資產等比例下跌、負債不變估算。</p>
+                            </div>
+                        </div>
                     </div>
                 </section>
 
@@ -967,13 +1143,13 @@
                                 </div>
                                 <div class="flex items-center gap-1.5 shrink-0">
                                     <span class="font-num text-xs font-bold px-2.5 py-1 rounded-lg border"
-                                          :class="grp.effectiveLeverage >= 1.6 ? 'bg-[#FDF4F3] text-[#C83E37] border-[#F2C9C6]' : (grp.effectiveLeverage >= 1.25 ? 'bg-[#FCF9F2] text-[#9A7434] border-[#E7D4B5]' : 'bg-[#F2F8F5] text-[#2B7A54] border-[#BFE2D1]')">
+                                          :class="grp.effectiveLeverage >= 1.6 ? 'bg-[#FDF4F3] text-[#8C2B23] border-[#F2C9C6]' : (grp.effectiveLeverage >= 1.25 ? 'bg-[#FCF9F2] text-[#9A7434] border-[#E7D4B5]' : 'bg-[#F2F8F5] text-[#2B7A54] border-[#BFE2D1]')">
                                         有效 {{ grp.effectiveLeverage.toFixed(2) }}x
                                     </span>
                                     <button @click="openExposureGroupModal(grp)" class="p-1.5 rounded-lg bg-white border border-[#E6E1D6] hover:bg-[#F2EFE8] text-[#1B2A4A] cursor-pointer" title="編輯群組成員">
                                         <svg class="jp-ico jp-ico-sm"><use href="#ico-edit"></use></svg>
                                     </button>
-                                    <button @click="deleteExposureGroup(grp.id)" class="p-1.5 rounded-lg bg-white border border-[#E6E1D6] hover:bg-[#FDF4F3] text-[#8A919B] hover:text-[#C83E37] cursor-pointer" title="刪除群組">
+                                    <button @click="deleteExposureGroup(grp.id)" class="p-1.5 rounded-lg bg-white border border-[#E6E1D6] hover:bg-[#FDF4F3] text-[#8A919B] hover:text-[#8C2B23] cursor-pointer" title="刪除群組">
                                         <svg class="jp-ico jp-ico-sm"><use href="#ico-trash"></use></svg>
                                     </button>
                                 </div>
@@ -1016,13 +1192,13 @@
                                         <span class="font-bold text-[#5B636E]">市值比例（本金）</span>
                                         <div class="flex flex-wrap items-center gap-2.5 font-num">
                                             <span class="inline-flex items-center gap-1 text-[#1B2A4A] font-bold"><i class="w-2 h-2 rounded-full bg-[#1B2A4A] inline-block"></i>1x {{ grp.mv1xPct.toFixed(1) }}%</span>
-                                            <span class="inline-flex items-center gap-1 text-[#C83E37] font-bold"><i class="w-2 h-2 rounded-full bg-[#C83E37] inline-block"></i>2x {{ grp.mv2xPct.toFixed(1) }}%</span>
+                                            <span class="inline-flex items-center gap-1 text-[#8C2B23] font-bold"><i class="w-2 h-2 rounded-full bg-[#8C2B23] inline-block"></i>2x {{ grp.mv2xPct.toFixed(1) }}%</span>
                                             <span v-if="grp.valOther > 0" class="inline-flex items-center gap-1 text-[#2B7A54] font-bold"><i class="w-2 h-2 rounded-full bg-[#2B7A54] inline-block"></i>債/其他 {{ grp.mvOtherPct.toFixed(1) }}%</span>
                                         </div>
                                     </div>
                                     <div class="w-full h-2.5 bg-[#EFECE4] rounded-full overflow-hidden flex">
                                         <div class="h-full bg-[#1B2A4A] transition-all duration-300" :style="{ width: grp.mv1xPct + '%' }" :title="'1x 市值 ' + grp.mv1xPct.toFixed(1) + '%'"></div>
-                                        <div class="h-full bg-[#C83E37] transition-all duration-300" :style="{ width: grp.mv2xPct + '%' }" :title="'2x 市值 ' + grp.mv2xPct.toFixed(1) + '%'"></div>
+                                        <div class="h-full bg-[#8C2B23] transition-all duration-300" :style="{ width: grp.mv2xPct + '%' }" :title="'2x 市值 ' + grp.mv2xPct.toFixed(1) + '%'"></div>
                                         <div v-if="grp.valOther > 0" class="h-full bg-[#2B7A54] transition-all duration-300" :style="{ width: grp.mvOtherPct + '%' }" :title="'債/其他市值 ' + grp.mvOtherPct.toFixed(1) + '%'"></div>
                                     </div>
                                 </div>
@@ -1033,7 +1209,7 @@
                                         <span class="font-bold text-[#5B636E]">曝險比例（風險）</span>
                                         <div class="flex flex-wrap items-center gap-2.5 font-num">
                                             <span class="text-[#1B2A4A] font-bold">1x {{ grp.ex1xPct.toFixed(1) }}%</span>
-                                            <span class="text-[#C83E37] font-bold">2x {{ grp.ex2xPct.toFixed(1) }}%</span>
+                                            <span class="text-[#8C2B23] font-bold">2x {{ grp.ex2xPct.toFixed(1) }}%</span>
                                             <span v-if="grp.expOther > 0" class="text-[#2B7A54] font-bold">債/其他 {{ grp.exOtherPct.toFixed(1) }}%</span>
                                         </div>
                                     </div>
@@ -1058,7 +1234,7 @@
                                 <div v-for="m in grp.members" :key="m.id" class="flex items-center justify-between text-[11px] py-0.5">
                                     <div class="flex items-center gap-1.5 min-w-0">
                                         <span class="px-1.5 py-0.5 rounded font-num text-[10px] font-bold shrink-0"
-                                              :class="m.type === '負債' ? 'bg-[#FDF4F3] text-[#C83E37]' : (m.leverage >= 1.5 ? 'bg-[#FDF4F3] text-[#C83E37] border border-[#F2C9C6]' : (m.type.includes('ETF') ? 'bg-[#EEF2F9] text-[#1B2A4A]' : 'bg-[#F2F8F5] text-[#2B7A54]'))">
+                                              :class="m.type === '負債' ? 'bg-[#FDF4F3] text-[#8C2B23]' : (m.leverage >= 1.5 ? 'bg-[#FDF4F3] text-[#8C2B23] border border-[#F2C9C6]' : (m.type.includes('ETF') ? 'bg-[#EEF2F9] text-[#1B2A4A]' : 'bg-[#F2F8F5] text-[#2B7A54]'))">
                                             {{ m.type === '負債' ? '負債' : m.leverage + 'x' }}
                                         </span>
                                         <span class="font-bold text-[#1E242B] truncate">{{ m.name }}</span>
@@ -1100,7 +1276,8 @@
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-[#5B636E] mb-1">項目名稱</label>
-                                <input type="text" v-model="exposureForm.name" placeholder="例如: 006208, 00631L, 房貸" required class="w-full px-3 py-2 text-sm jp-input font-bold">
+                                <input type="text" v-model="exposureForm.name" placeholder="代號，例如: 0050, 00631L（券商另填右欄）" required class="w-full px-3 py-2 text-sm jp-input font-bold">
+                                <input type="text" v-model="exposureForm.broker" placeholder="券商名稱（選填），例如: 永豐" class="w-full px-3 py-2 text-sm jp-input mt-1.5">
                             </div>
                             <template v-if="exposureForm.type.includes('ETF') || exposureForm.type.includes('基金')">
                                 <div class="grid grid-cols-2 gap-3">
@@ -1149,6 +1326,7 @@
                                     {{ exposureScope === 'MORTGAGE' ? '僅理財型房貸專戶' : '僅個人資產' }}
                                 </span>
                             </div>
+                            <span v-if="priceStatusMessage" class="text-[11px] font-bold px-2 py-1 rounded-full bg-[#FCF9F2] text-[#9A7434] border border-[#E7D4B5]">{{ priceStatusMessage }}</span>
                             <select v-model="exposureFilter" class="px-3 py-1.5 text-xs font-bold jp-input cursor-pointer">
                                 <option value="全部">全部項目</option>
                                 <option value="ETF">僅 ETF</option>
@@ -1181,7 +1359,7 @@
                                                 <span v-if="exposureFilter === '全部'" class="text-[#C8C1B3] mt-0.5">⋮⋮</span>
                                                 <div>
                                                     <div class="flex items-center gap-1.5 flex-wrap">
-                                                        <span class="font-bold text-[#1B2A4A]">{{ item.name }}</span>
+                                                        <span class="font-bold text-[#1B2A4A]">{{ item.name }}{{ item.broker ? item.broker : '' }}</span>
                                                         <span class="text-[10px] px-1.5 py-0.5 rounded font-bold"
                                                               :class="getExposureItemScope(item) === 'MORTGAGE' ? 'bg-[#FCF9F2] text-[#9A7434] border border-[#E7D4B5]' : 'bg-[#F2F8F5] text-[#2B7A54]'">
                                                             {{ getExposureItemScope(item) === 'MORTGAGE' ? '房貸專戶' : '個人' }}
@@ -1193,7 +1371,7 @@
                                         </td>
                                         <td class="p-3.5 whitespace-nowrap">
                                             <span class="px-2 py-0.5 rounded text-xs font-bold inline-block whitespace-nowrap"
-                                                  :class="item.type==='負債'?'bg-[#FDF4F3] text-[#C83E37]':(item.type==='槓桿ETF'?'bg-[#F4F1FA] text-[#5B3E96]':'bg-[#F2F8F5] text-[#2B7A54]')">
+                                                  :class="item.type==='負債'?'bg-[#FDF4F3] text-[#8C2B23]':(item.type==='槓桿ETF'?'bg-[#F4F1FA] text-[#5B3E96]':'bg-[#F2F8F5] text-[#2B7A54]')">
                                                 {{ item.type }}
                                             </span>
                                         </td>
@@ -1205,6 +1383,7 @@
                                                     <span class="font-bold">{{ formatNumber(item.price, false, false, 2) }}</span>
                                                     <span class="text-[#8A919B] text-[10px]">{{ item.currency || 'TWD' }}</span>
                                                 </div>
+                                                <div v-if="item.price_asof" class="text-[10px] mt-0.5" :class="item.price_stale ? 'text-[#8C2B23] font-bold' : 'text-[#8A919B]'">{{ item.price_stale ? '價格過期 ' : '' }}{{ item.price_asof }}</div>
                                                 <div class="text-[#1B2A4A] font-bold mt-1">
                                                     {{ item.currency === 'USD' ? 'US$' + formatNumber(item.shares * item.price, false, false, 2) : formatNumber(item.shares * item.price) }}
                                                     <span v-if="item.currency === 'USD'" class="text-[11px] font-normal text-[#8A919B]">(≈NT${{ formatNumber(item.shares * item.price * exchangeRate) }})</span>
@@ -1221,7 +1400,7 @@
                                         <td class="p-3.5 text-center">
                                             <div class="flex gap-1.5 justify-center">
                                                 <button @click="openEditExposureModal(item)" class="flex-1 py-1.5 bg-[#F7F5F0] hover:bg-[#ECE7DC] text-[#1B2A4A] rounded inline-flex items-center justify-center cursor-pointer" title="編輯"><svg class="jp-ico jp-ico-sm"><use href="#ico-edit"></use></svg></button>
-                                                <button @click="deleteExposureRecord(item.id)" class="flex-1 py-1.5 bg-[#F7F5F0] hover:bg-[#FDF4F3] text-[#68707A] hover:text-[#C83E37] rounded inline-flex items-center justify-center cursor-pointer" title="刪除"><svg class="jp-ico jp-ico-sm"><use href="#ico-trash"></use></svg></button>
+                                                <button @click="deleteExposureRecord(item.id)" class="flex-1 py-1.5 bg-[#F7F5F0] hover:bg-[#FDF4F3] text-[#68707A] hover:text-[#8C2B23] rounded inline-flex items-center justify-center cursor-pointer" title="刪除"><svg class="jp-ico jp-ico-sm"><use href="#ico-trash"></use></svg></button>
                                             </div>
                                         </td>
                                     </tr>
@@ -1239,13 +1418,13 @@
                                 <div class="flex items-start justify-between gap-2">
                                     <div class="min-w-0">
                                         <div class="flex items-center gap-1.5 flex-wrap">
-                                            <span class="font-bold text-[#1B2A4A] text-sm">{{ item.name }}</span>
+                                            <span class="font-bold text-[#1B2A4A] text-sm">{{ item.name }}{{ item.broker ? item.broker : '' }}</span>
                                             <span class="text-[10px] px-1.5 py-0.5 rounded font-bold whitespace-nowrap"
                                                   :class="getExposureItemScope(item) === 'MORTGAGE' ? 'bg-[#FCF9F2] text-[#9A7434] border border-[#E7D4B5]' : 'bg-[#F2F8F5] text-[#2B7A54]'">
                                                 {{ getExposureItemScope(item) === 'MORTGAGE' ? '房貸專戶' : '個人' }}
                                             </span>
                                             <span class="px-2 py-0.5 rounded text-[11px] font-bold whitespace-nowrap"
-                                                  :class="item.type==='負債'?'bg-[#FDF4F3] text-[#C83E37]':(item.type==='槓桿ETF'?'bg-[#F4F1FA] text-[#5B3E96]':'bg-[#F2F8F5] text-[#2B7A54]')">
+                                                  :class="item.type==='負債'?'bg-[#FDF4F3] text-[#8C2B23]':(item.type==='槓桿ETF'?'bg-[#F4F1FA] text-[#5B3E96]':'bg-[#F2F8F5] text-[#2B7A54]')">
                                                 {{ item.type }}
                                             </span>
                                             <span v-if="item.type !== '負債'" class="font-num text-[11px] px-1.5 py-0.5 rounded bg-[#F7F5F0] text-[#5B636E] font-bold">{{ item.leverage }}x</span>
@@ -1262,7 +1441,7 @@
 
                                 <div v-if="item.type.includes('ETF') || item.type.includes('基金')" class="grid grid-cols-3 gap-2 text-xs font-num bg-[#FAF8F4] px-3 py-2 rounded-lg border border-[#EFECE4]">
                                     <div><span class="text-[10px] text-[#8A919B] block">{{ item.type.includes('基金') ? '單位數' : '股數' }}</span>{{ formatShares(item.shares) }}</div>
-                                    <div><span class="text-[10px] text-[#8A919B] block">{{ item.type.includes('基金') ? '淨值' : '現價' }} ({{ item.currency || 'TWD' }})</span>{{ formatNumber(item.price, false, false, 2) }}</div>
+                                    <div><span class="text-[10px] text-[#8A919B] block">{{ item.type.includes('基金') ? '淨值' : '現價' }} ({{ item.currency || 'TWD' }})</span>{{ formatNumber(item.price, false, false, 2) }}<span v-if="item.price_asof" class="block text-[10px]" :class="item.price_stale ? 'text-[#8C2B23] font-bold' : 'text-[#8A919B]'">{{ item.price_stale ? '價格過期 ' : '' }}{{ item.price_asof }}</span></div>
                                     <div class="text-right"><span class="text-[10px] text-[#8A919B] block">現值</span>{{ item.currency === 'USD' ? 'US$' + formatNumber(item.shares * item.price, false, false, 2) : formatNumber(item.shares * item.price) }}</div>
                                 </div>
                                 <div v-else-if="item.type !== '負債'" class="text-xs font-num bg-[#FAF8F4] px-3 py-2 rounded-lg border border-[#EFECE4] flex justify-between">
@@ -1380,7 +1559,7 @@
                          :class="pyramidPlanSummary.excess > 0 ? 'border-[#E6C7C4] bg-[#FFFDFC]' : 'border-[#E6E1D6]'">
                     <div class="flex flex-wrap items-center gap-2 text-xs">
                         <span class="px-2 py-0.5 rounded-full font-bold font-num"
-                              :class="pyramidPlanSummary.excess > 0 ? 'bg-[#FDF4F3] text-[#C83E37] border border-[#F2C9C6]' : 'bg-[#EEF6F1] text-[#2B7A54] border border-[#CDE3D6]'">
+                              :class="pyramidPlanSummary.excess > 0 ? 'bg-[#FDF4F3] text-[#8C2B23] border border-[#F2C9C6]' : 'bg-[#EEF6F1] text-[#2B7A54] border border-[#CDE3D6]'">
                             🎯 持股 {{ pyramidPlanSummary.activeCount }}/{{ pyramidPlanSummary.targetMax }} 檔
                             <template v-if="pyramidPlanSummary.excess > 0">（超額 {{ pyramidPlanSummary.excess }} 檔・優先收斂）</template>
                             <template v-else-if="pyramidPlanSummary.remainingSlots > 0">（尚餘 {{ pyramidPlanSummary.remainingSlots }} 檔空間）</template>
@@ -1392,10 +1571,10 @@
                                 ｜本次現金可買總額 <strong class="font-num text-[#2B7A54]">{{ curr }}{{ formatNumber(pyramidPlanSummary.effectiveBudget) }}</strong>
                             </template>
                             <template v-else-if="pyramidPlanSummary.excess > 0">
-                                ｜<span class="text-[#C83E37] font-bold">勿新增檔數，先賣弱股收斂並補齊現金</span>
+                                ｜<span class="text-[#8C2B23] font-bold">勿新增檔數，先賣弱股收斂並補齊現金</span>
                             </template>
                             <template v-else-if="pyramidPlanSummary.usableCash <= 0">
-                                ｜<span class="text-[#C83E37] font-bold">可用現金不足，須先賣出回收現金</span>
+                                ｜<span class="text-[#8C2B23] font-bold">可用現金不足，須先賣出回收現金</span>
                             </template>
                         </span>
                     </div>
@@ -1410,6 +1589,20 @@
                         <span class="px-2 py-0.5 rounded bg-[#EEF6F1] border border-[#CDE3D6] text-[#2B7A54] font-bold">
                             第3批(50%) {{ curr }}{{ formatNumber(pyramidPlanSummary.t3) }}
                         </span>
+                    </div>
+                </section>
+
+                <!-- 超額汰弱候選前 3 名（主動持股 > 5 檔時顯示） -->
+                <section v-if="weakestTop3.length" class="washi-card px-4 py-3 sm:px-5 border border-[#E6C7C4] bg-[#FFFDFC]">
+                    <div class="text-xs font-bold text-[#8C2B23] mb-2">優先汰弱候選前 3 名（破線警戒 40%・防守緩衝 25%・資金佔比 20%・動能轉弱 15%）</div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div v-for="(w, wi) in weakestTop3" :key="w.stockName" class="rounded-lg bg-white border border-[#EFECE4] px-3 py-2 text-xs">
+                            <div class="flex justify-between items-center">
+                                <span class="font-bold text-[#1B2A4A]">{{ wi + 1 }}. {{ w.stockName }}</span>
+                                <span class="font-num font-bold text-[#8C2B23]">{{ w.score.toFixed(0) }} 分</span>
+                            </div>
+                            <div class="text-[11px] text-[#68707A] mt-1 leading-snug">{{ w.reasons.join('｜') || '綜合評分偏弱' }}</div>
+                        </div>
                     </div>
                 </section>
 
@@ -1435,16 +1628,36 @@
                 <!-- 可收合：新增風箏交易表單 -->
                 <section v-show="showAddForm" class="washi-card p-5 border-l-4 border-l-[#1B2A4A]">
                     <h2 class="font-serif-jp text-base font-bold text-[#1B2A4A] mb-4">記錄新風箏交易（{{ currentTab === 'TW' ? '台股' : '美股・支援 Firstrade 碎股與 5 位小數成本' }}）</h2>
+                    <!-- 截圖自動新增：本機預覽 + 辨識文字解析預填（截圖不存伺服器、不接雲端 OCR） -->
+                    <div class="mb-4 p-3.5 rounded-xl bg-[#FAF8F4] border border-dashed border-[#CFC7B5] space-y-2.5" @paste="onScreenshotPaste">
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span class="font-bold text-[#1B2A4A]">截圖自動新增</span>
+                            <label class="px-3 py-1.5 rounded-lg bg-white border border-[#DDD6C7] font-bold text-[#1B2A4A] cursor-pointer">
+                                上傳截圖
+                                <input type="file" accept="image/*" class="hidden" @change="onScreenshotFile">
+                            </label>
+                            <span class="text-[#68707A]">或在此區按 Ctrl+V 貼上截圖；截圖只在本機預覽，辨識完即丟棄，不存伺服器。若含帳號資訊請先裁切。</span>
+                        </div>
+                        <img v-if="screenshotPreview" :src="screenshotPreview" alt="截圖預覽" class="max-h-40 rounded-lg border border-[#E6E1D6]">
+                        <textarea v-model="screenshotText" rows="2" placeholder="把截圖辨識文字貼在這裡（手機相簿 OCR 複製即可），再按「解析並預填」；後端目前無 OCR 端點，不會把截圖送到雲端。"
+                                  class="w-full px-3 py-2 text-sm jp-input"></textarea>
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <button type="button" @click="parseScreenshotText" class="px-3.5 py-1.5 rounded-lg bg-[#1B2A4A] text-white font-bold cursor-pointer">解析並預填</button>
+                            <button v-if="screenshotPreview || screenshotText" type="button" @click="clearScreenshot" class="px-3 py-1.5 rounded-lg bg-white border border-[#DDD6C7] font-bold text-[#5B636E] cursor-pointer">清除截圖</button>
+                            <span v-if="screenshotMsg" class="font-bold" :class="screenshotOk ? 'text-[#2B7A54]' : 'text-[#8C2B23]'">{{ screenshotMsg }}</span>
+                        </div>
+                        <p v-if="ocrLowFields.length" class="text-[11px] text-[#9A7434] font-bold">黃底欄位信心度低於 70%，請人工確認後再寫入；全部欄位都可手動修正。</p>
+                    </div>
                     <form @submit.prevent="addRecord" class="space-y-4">
                         <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
                             <div class="col-span-2">
                                 <label class="block text-xs font-bold text-[#5B636E] mb-1">股票代號／名稱</label>
-                                <input type="text" v-model="form.stock" :placeholder="currentTab === 'TW' ? '例: 2330 台積電' : '例: NVDA'" required
+                                <input type="text" v-model="form.stock" :class="ocrLowFields.includes('stock') ? '!bg-[#FFF7D6] border !border-[#E3C878]' : ''" :placeholder="currentTab === 'TW' ? '例: 2330 台積電' : '例: NVDA'" required
                                        class="w-full px-3 py-2 text-sm font-bold uppercase jp-input">
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-[#5B636E] mb-1">買入日期</label>
-                                <input type="date" v-model="form.buy_date" required class="w-full px-3 py-2 text-sm font-num jp-input">
+                                <input type="date" v-model="form.buy_date" required class="w-full px-3 py-2 text-sm font-num jp-input" :class="ocrLowFields.includes('buy_date') ? '!bg-[#FFF7D6] border !border-[#E3C878]' : ''">
                             </div>
                             <div class="col-span-2">
                                 <label class="block text-xs font-bold text-[#5B636E] mb-1">策略角色</label>
@@ -1459,11 +1672,11 @@
                                         <option value="潛力週風箏">上班族型 - 潛力週風箏</option>
                                         <option value="週趨勢風箏">上班族型 - 週趨勢風箏</option>
                                     </optgroup>
-                                    <optgroup label="老闆型 (寬容防守 -20%)">
+                                    <optgroup label="老闆型 (防守 -10%｜守 20W)">
                                         <option value="週拉回風箏">老闆型 - 週拉回風箏</option>
                                         <option value="廉價收購">老闆型 - 廉價收購</option>
                                     </optgroup>
-                                    <optgroup label="成長型 (週線趨勢 -10%)">
+                                    <optgroup label="成長型 (守 20W｜乖離 +12% 分批調節)">
                                         <option value="龍頭風箏">成長型 - 龍頭風箏</option>
                                         <option value="成長期風箏">成長型 - 成長期風箏</option>
                                     </optgroup>
@@ -1477,12 +1690,12 @@
                         <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
                             <div>
                                 <label class="block text-xs font-bold text-[#5B636E] mb-1">買入單價 ({{ currentTab === 'TW' ? '元' : 'USD' }})</label>
-                                <input type="number" step="any" v-model.number="form.buy_price" @input="autoCalculateDefense" required min="0.00001" placeholder="234.69197"
+                                <input type="number" step="any" v-model.number="form.buy_price" @input="autoCalculateDefense" :class="ocrLowFields.includes('buy_price') ? '!bg-[#FFF7D6] border !border-[#E3C878]' : ''" required min="0.00001" placeholder="234.69197"
                                        class="w-full px-3 py-2 text-sm font-num jp-input">
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-[#5B636E] mb-1">買入股數 (支援碎股)</label>
-                                <input type="number" v-model.number="form.shares" required :min="currentTab === 'US' ? 0.000001 : 1" :step="currentTab === 'US' ? 'any' : '1'" placeholder="29.82633"
+                                <input type="number" v-model.number="form.shares" required :class="ocrLowFields.includes('shares') ? '!bg-[#FFF7D6] border !border-[#E3C878]' : ''" :min="currentTab === 'US' ? 0.000001 : 1" :step="currentTab === 'US' ? 'any' : '1'" placeholder="29.82633"
                                        class="w-full px-3 py-2 text-sm font-num jp-input">
                             </div>
                             <div>
@@ -1490,7 +1703,10 @@
                                     <span>初始防守價</span>
                                     <span v-if="suggestedPercent" class="text-[11px] text-[#B89558] font-num">{{ suggestedPercent }}</span>
                                 </label>
-                                <input type="number" step="any" v-model.number="form.defense_price" required min="0" class="w-full px-3 py-2 text-sm font-num font-bold jp-input">
+                                <input type="number" step="any" v-model.number="form.defense_price" required min="0" readonly
+                                       class="w-full px-3 py-2 text-sm font-num font-bold jp-input bg-[#F7F5F0] text-[#5B636E] cursor-not-allowed"
+                                       title="依策略角色與買入單價自動計算，不可手動修改">
+                                <span class="block text-[10px] text-[#8A919B] mt-1">{{ defenseHint }}</span>
                             </div>
                             <div>
                                 <label class="block text-xs font-bold text-[#5B636E] mb-1">進場風度</label>
@@ -1684,7 +1900,7 @@
                                                     <button v-if="r.status === '飛行中'" @click="openSettleModal(r, 'single')" class="w-20 py-1 bg-[#1B2A4A] hover:bg-[#273B66] text-white rounded-md text-xs font-bold cursor-pointer">結算</button>
                                                     <div class="flex gap-1 w-20">
                                                         <button @click="openEditModal(r)" class="flex-1 py-1 bg-[#F7F5F0] hover:bg-[#ECE7DC] text-[#1B2A4A] rounded-md inline-flex items-center justify-center cursor-pointer" title="編輯"><svg class="jp-ico jp-ico-sm"><use href="#ico-edit"></use></svg></button>
-                                                        <button @click="deleteRecord(r.id)" class="flex-1 py-1 bg-[#F7F5F0] hover:bg-[#FDF4F3] text-[#68707A] hover:text-[#C83E37] rounded-md inline-flex items-center justify-center cursor-pointer" title="刪除"><svg class="jp-ico jp-ico-sm"><use href="#ico-trash"></use></svg></button>
+                                                        <button @click="deleteRecord(r.id)" class="flex-1 py-1 bg-[#F7F5F0] hover:bg-[#FDF4F3] text-[#68707A] hover:text-[#8C2B23] rounded-md inline-flex items-center justify-center cursor-pointer" title="刪除"><svg class="jp-ico jp-ico-sm"><use href="#ico-trash"></use></svg></button>
                                                     </div>
                                                 </div>
                                             </td>
@@ -1750,7 +1966,7 @@
                                                     <button v-if="group.activeCount > 0" @click="openSettleModal(group, 'group')" class="w-20 py-1 bg-[#1B2A4A] hover:bg-[#273B66] text-white rounded-md text-xs font-bold cursor-pointer">大項結算</button>
                                                     <div class="flex gap-1 w-20">
                                                         <button @click="openEditGroupModal(group.stockName)" class="flex-1 py-1 bg-white border border-[#DDD6C7] hover:bg-[#F7F5F0] text-[#1B2A4A] rounded-md inline-flex items-center justify-center cursor-pointer" title="改名"><svg class="jp-ico jp-ico-sm"><use href="#ico-edit"></use></svg></button>
-                                                        <button @click="deleteGroup(group.stockName)" class="flex-1 py-1 bg-white border border-[#DDD6C7] hover:bg-[#FDF4F3] text-[#68707A] hover:text-[#C83E37] rounded-md inline-flex items-center justify-center cursor-pointer" title="刪除全組"><svg class="jp-ico jp-ico-sm"><use href="#ico-trash"></use></svg></button>
+                                                        <button @click="deleteGroup(group.stockName)" class="flex-1 py-1 bg-white border border-[#DDD6C7] hover:bg-[#FDF4F3] text-[#68707A] hover:text-[#8C2B23] rounded-md inline-flex items-center justify-center cursor-pointer" title="刪除全組"><svg class="jp-ico jp-ico-sm"><use href="#ico-trash"></use></svg></button>
                                                     </div>
                                                 </div>
                                             </td>
@@ -1795,7 +2011,7 @@
                                                 <div class="flex justify-center gap-1">
                                                     <button v-if="r.status === '飛行中'" @click="openSettleModal(r, 'single')" class="px-2 py-1 bg-[#FAF8F4] border border-[#DDD6C7] rounded cursor-pointer font-bold text-[#1B2A4A]">結</button>
                                                     <button @click="openEditModal(r)" class="px-2 py-1 bg-[#FAF8F4] border border-[#DDD6C7] hover:bg-[#ECE7DC] text-[#1B2A4A] rounded inline-flex items-center cursor-pointer" title="編輯"><svg class="jp-ico jp-ico-sm"><use href="#ico-edit"></use></svg></button>
-                                                    <button @click="deleteRecord(r.id)" class="px-2 py-1 bg-[#FAF8F4] border border-[#DDD6C7] hover:bg-[#FDF4F3] text-[#68707A] hover:text-[#C83E37] rounded inline-flex items-center cursor-pointer" title="刪除"><svg class="jp-ico jp-ico-sm"><use href="#ico-trash"></use></svg></button>
+                                                    <button @click="deleteRecord(r.id)" class="px-2 py-1 bg-[#FAF8F4] border border-[#DDD6C7] hover:bg-[#FDF4F3] text-[#68707A] hover:text-[#8C2B23] rounded inline-flex items-center cursor-pointer" title="刪除"><svg class="jp-ico jp-ico-sm"><use href="#ico-trash"></use></svg></button>
                                                 </div>
                                             </td>
                                         </tr>
@@ -1808,47 +2024,74 @@
                         </table>
                     </div>
 
-                    <!-- 手機版卡片視圖 -->
+                    <!-- 手機版群組卡片視圖（同代號整合，展開看單筆明細） -->
                     <div class="block md:hidden divide-y divide-[#EFECE4]">
-                        <template v-for="(r, index) in filteredRecordsForMobile" :key="r.id">
-                            <div v-if="filterStatus.includes('結案') && (index === 0 || r.displayCategory !== filteredRecordsForMobile[index-1].displayCategory)"
+                        <template v-for="(group, index) in groupedRecords" :key="group.stockName">
+                            <div v-if="filterStatus.includes('結案') && (index === 0 || group.displayCategory !== groupedRecords[index-1].displayCategory)"
                                  class="bg-[#F2EFE8] text-[#1B2A4A] text-center py-2 font-serif-jp font-bold text-xs tracking-widest">
-                                {{ r.displayCategory }}
+                                {{ group.displayCategory }}
                             </div>
-                            <div class="p-4 space-y-2.5" :class="r.status === '飛行中' && r.defense_price > 0 && r.current_price <= r.defense_price ? 'bg-[#FDF4F3]' : ''">
-                                <div class="flex justify-between items-start">
+                            <div class="p-4 space-y-2.5" :class="group.activeCount > 0 && group.avgDefensePrice > 0 && group.latestCurrentPrice <= group.avgDefensePrice ? 'bg-[#FDF4F3]' : ''">
+                                <div class="flex justify-between items-start gap-2">
                                     <div>
-                                        <div class="font-bold text-[#1B2A4A] text-base">{{ r.stock }}</div>
-                                        <div class="text-[11px] text-[#68707A] mt-0.5">{{ getRoleType(r.strategy) }} · {{ r.strategy }} · {{ r.buy_date || '-' }}</div>
+                                        <div class="font-bold text-[#1B2A4A] text-base">{{ group.stockName }}
+                                            <span v-if="group.isGroup" class="text-[10px] px-1.5 py-0.5 rounded bg-[#EEF2F9] text-[#1B2A4A] font-bold align-middle">{{ group.items.length }} 筆整合</span>
+                                        </div>
+                                        <div class="text-[11px] text-[#68707A] mt-0.5">{{ group.primaryRole }} · {{ group.earliestBuyDate || '-' }} 起 · 飛行 {{ group.activeCount }} / 結案 {{ group.closedCount }}</div>
                                     </div>
-                                    <div class="text-right font-num">
-                                        <div class="font-bold text-sm" :class="calculatePL(r) >= 0 ? 'tw-profit-text' : 'tw-loss-text'">{{ formatNumber(calculatePL(r), true) }}</div>
-                                        <div class="text-xs" :class="calculatePL(r) >= 0 ? 'tw-profit-text' : 'tw-loss-text'">{{ formatROI(calculateROI(r)) }}</div>
+                                    <div class="text-right font-num shrink-0">
+                                        <div class="font-bold text-sm" :class="group.totalPL >= 0 ? 'tw-profit-text' : 'tw-loss-text'">{{ formatNumber(group.totalPL, true) }}</div>
+                                        <div class="text-xs" :class="group.totalPL >= 0 ? 'tw-profit-text' : 'tw-loss-text'">{{ formatROI(group.avgROI) }}</div>
                                     </div>
                                 </div>
                                 <div class="grid grid-cols-3 gap-2 text-xs font-num bg-[#FAF8F4] p-2.5 rounded-lg border border-[#EFECE4]">
-                                    <div><span class="text-[10px] text-[#8A919B] block">單位成本</span>{{ curr }}{{ formatUnitPrice(r.buy_price, r.market) }}</div>
-                                    <div><span class="text-[10px] text-[#8A919B] block">持股數</span>{{ formatShares(r.shares) }}</div>
-                                    <div><span class="text-[10px] text-[#8A919B] block">現價／防守</span>{{ curr }}{{ formatNumber(r.status==='飛行中'?r.current_price:r.sell_price) }}</div>
+                                    <div><span class="text-[10px] text-[#8A919B] block">加權平均買價</span>{{ curr }}{{ formatUnitPrice(group.avgBuyPrice, currentTab) }}</div>
+                                    <div><span class="text-[10px] text-[#8A919B] block">總股數</span>{{ formatShares(group.totalShares) }}</div>
+                                    <div><span class="text-[10px] text-[#8A919B] block">現價／平均防守</span>{{ curr }}{{ formatNumber(group.latestCurrentPrice) }}／{{ formatNumber(group.avgDefensePrice) }}</div>
                                 </div>
-                                <div v-if="r.status === '飛行中'" class="bg-[#FCFBF8] px-3 py-2 rounded-lg border border-[#EAE5DA] space-y-1">
+                                <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-num">
+                                    <span>未實現 <strong :class="group.unrealizedPL >= 0 ? 'tw-profit-text' : 'tw-loss-text'">{{ formatNumber(group.unrealizedPL, true) }}</strong></span>
+                                    <span>已實現 <strong :class="group.realizedPL >= 0 ? 'tw-profit-text' : 'tw-loss-text'">{{ formatNumber(group.realizedPL, true) }}</strong></span>
+                                </div>
+                                <div v-if="group.activeCount > 0" class="bg-[#FCFBF8] px-3 py-2 rounded-lg border border-[#EAE5DA] space-y-1">
                                     <div class="flex items-center justify-between gap-2">
                                         <span class="text-[10px] font-bold text-[#8A919B]">每日建議策略</span>
-                                        <div class="flex items-center gap-1.5">
-                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold" :class="getAdviceBadgeClass(getRecordAdvice(r).tag)">{{ getRecordAdvice(r).tag }}</span>
-                                            <span class="font-num text-[10px] text-[#8A919B]">{{ (getRecordAdvice(r).date || todayDate).slice(5) }}</span>
-                                        </div>
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold" :class="getAdviceBadgeClass(getGroupAdvice(group).tag)">{{ getGroupAdvice(group).tag }}</span>
                                     </div>
-                                    <div class="text-xs text-[#374151] leading-snug">{{ getRecordAdvice(r).text }}</div>
+                                    <div class="text-xs text-[#374151] leading-snug">{{ getGroupAdvice(group).text }}</div>
                                 </div>
                                 <div class="flex justify-end gap-2 pt-1">
-                                    <button @click="openEditModal(r)" class="px-3 py-1 bg-[#F7F5F0] text-[#1B2A4A] rounded text-xs font-bold inline-flex items-center gap-1"><svg class="jp-ico jp-ico-sm"><use href="#ico-edit"></use></svg><span>編輯</span></button>
-                                    <button @click="deleteRecord(r.id)" class="px-3 py-1 bg-[#F7F5F0] text-[#68707A] rounded text-xs font-bold inline-flex items-center gap-1"><svg class="jp-ico jp-ico-sm"><use href="#ico-trash"></use></svg><span>刪除</span></button>
-                                    <button v-if="r.status === '飛行中'" @click="openSettleModal(r, 'single')" class="px-3 py-1 bg-[#1B2A4A] text-white rounded text-xs font-bold">結算</button>
+                                    <button v-if="group.isGroup" @click="toggleGroup(group.stockName)" class="px-3 py-1 bg-[#F7F5F0] text-[#1B2A4A] rounded text-xs font-bold">{{ expandedGroups.includes(group.stockName) ? '收合明細' : '展開明細' }}</button>
+                                    <button v-if="group.activeCount > 0" @click="openSettleModal(group, 'group')" class="px-3 py-1 bg-[#1B2A4A] text-white rounded text-xs font-bold">大項結算</button>
+                                </div>
+                                <!-- 展開：單筆進場明細與單筆結算 -->
+                                <div v-if="!group.isGroup || expandedGroups.includes(group.stockName)" class="space-y-2">
+                                    <div v-for="r in group.visibleItems" :key="r.id" class="rounded-lg border border-[#EFECE4] bg-white px-3 py-2.5 space-y-1.5">
+                                        <div class="flex justify-between items-start gap-2 text-xs">
+                                            <div>
+                                                <span class="font-bold text-[#1B2A4A]">{{ getRoleType(r.strategy) }} · {{ r.strategy }}</span>
+                                                <span class="text-[11px] text-[#8A919B] block">{{ r.buy_date || '-' }} · {{ r.status }} · 進場風度 {{ r.entry_wind || '-' }}</span>
+                                            </div>
+                                            <div class="text-right font-num shrink-0">
+                                                <div class="font-bold" :class="calculatePL(r) >= 0 ? 'tw-profit-text' : 'tw-loss-text'">{{ formatNumber(calculatePL(r), true) }}</div>
+                                                <div class="text-[11px]" :class="calculatePL(r) >= 0 ? 'tw-profit-text' : 'tw-loss-text'">{{ formatROI(calculateROI(r)) }}</div>
+                                            </div>
+                                        </div>
+                                        <div class="grid grid-cols-3 gap-2 text-xs font-num bg-[#FAF8F4] p-2 rounded-lg border border-[#EFECE4]">
+                                            <div><span class="text-[10px] text-[#8A919B] block">單位成本</span>{{ curr }}{{ formatUnitPrice(r.buy_price, r.market) }}</div>
+                                            <div><span class="text-[10px] text-[#8A919B] block">持股數</span>{{ formatShares(r.shares) }}</div>
+                                            <div><span class="text-[10px] text-[#8A919B] block">現價／防守</span>{{ curr }}{{ formatNumber(r.status==='飛行中'?r.current_price:r.sell_price) }}／{{ formatNumber(r.defense_price) }}</div>
+                                        </div>
+                                        <div class="flex justify-end gap-2">
+                                            <button @click="openEditModal(r)" class="px-3 py-1 bg-[#F7F5F0] text-[#1B2A4A] rounded text-xs font-bold inline-flex items-center gap-1"><svg class="jp-ico jp-ico-sm"><use href="#ico-edit"></use></svg><span>編輯</span></button>
+                                            <button @click="deleteRecord(r.id)" class="px-3 py-1 bg-[#F7F5F0] text-[#68707A] rounded text-xs font-bold inline-flex items-center gap-1"><svg class="jp-ico jp-ico-sm"><use href="#ico-trash"></use></svg><span>刪除</span></button>
+                                            <button v-if="r.status === '飛行中'" @click="openSettleModal(r, 'single')" class="px-3 py-1 bg-[#1B2A4A] text-white rounded text-xs font-bold">結算</button>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </template>
-                        <div v-if="filteredRecordsForMobile.length === 0" class="p-8 text-center text-[#8A919B] text-sm">尚無交易紀錄</div>
+                        <div v-if="groupedRecords.length === 0" class="p-8 text-center text-[#8A919B] text-sm">尚無交易紀錄</div>
                     </div>
                 </section>
             </div>
@@ -1994,7 +2237,7 @@
                         </button>
                     </div>
                     <div v-if="syncModal.statusMsg" class="p-3 rounded-lg text-xs leading-relaxed border"
-                         :class="syncModal.statusOk ? 'bg-[#F2F8F5] border-[#BFE2D1] text-[#2B7A54]' : 'bg-[#FDF4F3] border-[#F2C9C6] text-[#C83E37]'">
+                         :class="syncModal.statusOk ? 'bg-[#F2F8F5] border-[#BFE2D1] text-[#2B7A54]' : 'bg-[#FDF4F3] border-[#F2C9C6] text-[#8C2B23]'">
                         {{ syncModal.statusMsg }}
                     </div>
                 </div>
@@ -2096,7 +2339,8 @@
         <section v-if="editExposureModal.show" class="fixed inset-0 bg-[#1B2A4A]/50 backdrop-blur-sm flex items-center justify-center p-4 z-[100]">
             <div class="washi-card max-w-sm w-full p-6 space-y-3.5">
                 <h3 class="font-serif-jp text-lg font-bold text-[#1B2A4A]">編輯曝險項目</h3>
-                <input type="text" v-model="editExposureModal.form.name" class="w-full px-3 py-2 text-sm font-bold jp-input">
+                <input type="text" v-model="editExposureModal.form.name" placeholder="代號，例如: 0050" class="w-full px-3 py-2 text-sm font-bold jp-input">
+                <input type="text" v-model="editExposureModal.form.broker" placeholder="券商名稱（選填），例如: 永豐" class="w-full px-3 py-2 text-sm jp-input">
                 <select v-model="editExposureModal.form.scope" class="w-full px-3 py-2 text-xs font-bold jp-input">
                     <option value="AUTO">自動歸類（依名稱）</option>
                     <option value="PERSONAL">歸屬：個人資產曝險</option>
@@ -2240,7 +2484,7 @@
                 const exposureScope = ref('TOTAL');
                 const exposureFilter = ref('全部');
                 const draggedExposureId = ref(null);
-                const exposureForm = ref({ name: '', type: '大盤ETF', currency: 'TWD', scope: 'AUTO', amount: null, shares: null, price: null, leverage: 1, notes: '' });
+                const exposureForm = ref({ name: '', broker: '', type: '大盤ETF', currency: 'TWD', scope: 'AUTO', amount: null, shares: null, price: null, leverage: 1, notes: '' });
                 const editExposureModal = ref({ show: false, form: {} });
                 const exposureGroupModal = ref({ show: false, isNew: false, form: { id: '', name: '', subtitle: '', itemIds: [] } });
                 const isMasked = ref(false);
@@ -2248,8 +2492,8 @@
                 const editGroupModal = ref({ show: false, oldName: '', newName: '' });
                 const syncModal = ref({ show: false, jsonText: '', replaceAll: true, busy: false, statusMsg: '', statusOk: true });
                 const fbSettings = ref({
-                    dbUrl: '',
-                    dbPath: '',
+                    dbUrl: 'https://kitetracker-6fb69-default-rtdb.firebaseio.com',
+                    dbPath: 'kite_user_secret_data_001',
                     authToken: '',
                     autoSync: true
                 });
@@ -2260,7 +2504,7 @@
                 const settleModal = ref({ show: false, mode: 'single', sell_price: null, sell_shares: null, sell_wind: '無風', record: {}, groupName: '', items: [], avgBuyPrice: 0 });
 
                 const windOptions = [
-                    { level: '強風', iconId: 'ico-wind-strong', colorClass: 'text-[#C83E37]', cycle: '主升段' },
+                    { level: '強風', iconId: 'ico-wind-strong', colorClass: 'text-[#8C2B23]', cycle: '主升段' },
                     { level: '亂流', iconId: 'ico-wind-turbulence', colorClass: 'text-[#6B4E9B]', cycle: '震盪洗盤' },
                     { level: '陣風', iconId: 'ico-wind-gust', colorClass: 'text-[#28598A]', cycle: '短題材' },
                     { level: '無風', iconId: 'ico-wind-calm', colorClass: 'text-[#68707A]', cycle: '低買築底' }
@@ -2505,6 +2749,130 @@
                     exposureGroups.value = exposureGroups.value.filter(g => g.id !== id);
                     saveData();
                 };
+
+                // --- 資產分布甜甜圈（Chart.js 4.4.3 已由 CDN 載入）+ 再平衡 + 壓力測試 ---
+                const donutMode = ref('VALUE');
+                const donutIncludeCash = ref(true);
+                const showStressTest = ref(false);
+                let donutChartInstance = null;
+                const donutDrillCategory = ref('');
+                const shadeColor = (hex, factor) => {
+                    const n = parseInt(hex.slice(1), 16);
+                    const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v =>
+                        Math.max(0, Math.min(255, Math.round(factor >= 0 ? v + (255 - v) * factor : v * (1 + factor)))));
+                    return '#' + ch.map(v => v.toString(16).padStart(2, '0')).join('');
+                };
+                const exposureDonutData = computed(() => {
+                    const fx = Number(exchangeRate.value) || 32.0;
+                    const items = exposureRecords.value.filter(r =>
+                        exposureScope.value === 'TOTAL' || getExposureItemScope(r) === exposureScope.value);
+                    const itemVal = (r) => donutMode.value === 'EXPOSURE' ? getExposureItemExposure(r) : getExposureItemValue(r);
+                    const valOf = (list) => list.reduce((s, r) => s + itemVal(r), 0);
+                    const childrenOf = (list) => list
+                        .map(r => ({ label: r.name || '未命名', value: Math.max(0, itemVal(r)) }))
+                        .filter(c => c.value > 0).sort((a, b) => b.value - a.value);
+                    const stockChildren = (market) => {
+                        const byStock = {};
+                        records.value.filter(r => r.market === market && r.status === '飛行中').forEach(r => {
+                            const k = (r.stock || '未命名').trim().toUpperCase();
+                            byStock[k] = (byStock[k] || 0) + (r.current_price || 0) * (r.shares || 0) * (market === 'US' ? fx : 1);
+                        });
+                        return Object.entries(byStock).map(([label, value]) => ({ label, value: Math.max(0, value) }))
+                            .filter(c => c.value > 0).sort((a, b) => b.value - a.value);
+                    };
+                    const etfItems = items.filter(r => r.type !== '負債' && r.type && r.type.includes('ETF'));
+                    const bondItems = items.filter(r => r.type !== '負債' && r.type && r.type.includes('基金'));
+                    const cashItems = items.filter(r => r.type === '其他資產');
+                    const twChildren = exposureScope.value === 'MORTGAGE' ? [] : stockChildren('TW');
+                    const usChildren = exposureScope.value === 'MORTGAGE' ? [] : stockChildren('US');
+                    let segments = [
+                        { key: 'ETF', label: '大盤 ETF（含槓桿）', value: Math.max(0, valOf(etfItems)), color: '#B89558', children: childrenOf(etfItems) },
+                        { key: 'BOND', label: '債券基金', value: Math.max(0, valOf(bondItems)), color: '#7C6AAE', children: childrenOf(bondItems) },
+                        { key: 'TW', label: '台股（主動風箏持股）', value: twChildren.reduce((s, c) => s + c.value, 0), color: '#1B2A4A', children: twChildren },
+                        { key: 'US', label: '美股（主動風箏持股）', value: usChildren.reduce((s, c) => s + c.value, 0), color: '#2B7A54', children: usChildren },
+                        { key: 'CASH', label: '現金／其他資產', value: Math.max(0, valOf(cashItems)), color: '#9CA3AF', children: childrenOf(cashItems) }
+                    ].filter(s => s.value > 0);
+                    if (!donutIncludeCash.value) segments = segments.filter(s => s.key !== 'CASH');
+                    const total = segments.reduce((s, x) => s + x.value, 0);
+                    segments.forEach(s => {
+                        s.pct = total > 0 ? (s.value / total) * 100 : 0;
+                        s.children.forEach((c, i) => {
+                            c.color = shadeColor(s.color, [-0.18, 0, 0.22, 0.42, -0.34, 0.58, 0.12, -0.08][i % 8]);
+                            c.pctOfCategory = s.value > 0 ? (c.value / s.value) * 100 : 0;
+                            c.pctOfTotal = total > 0 ? (c.value / total) * 100 : 0;
+                        });
+                    });
+                    const drill = segments.find(s => s.key === donutDrillCategory.value) || null;
+                    return { segments, total, drill };
+                });
+                const renderExposureDonut = () => {
+                    const canvas = document.getElementById('exposureDonutCanvas');
+                    if (!canvas || typeof Chart === 'undefined') return;
+                    const data = exposureDonutData.value;
+                    const shown = data.drill ? data.drill.children : data.segments;
+                    if (donutChartInstance) donutChartInstance.destroy();
+                    donutChartInstance = new Chart(canvas.getContext('2d'), {
+                        type: 'doughnut',
+                        data: {
+                            labels: shown.map(s => s.label),
+                            datasets: [{
+                                data: shown.map(s => s.value),
+                                backgroundColor: shown.map(s => s.color),
+                                borderColor: '#FAF8F4', borderWidth: 2
+                            }]
+                        },
+                        options: {
+                            responsive: true, maintainAspectRatio: false, cutout: '62%',
+                            onClick: (evt, elements) => {
+                                if (data.drill || !elements.length) return;
+                                const seg = data.segments[elements[0].index];
+                                if (seg && seg.children.length) donutDrillCategory.value = seg.key;
+                            },
+                            plugins: {
+                                legend: { display: false },
+                                tooltip: {
+                                    callbacks: {
+                                        label: (c) => isMasked.value ? `${c.label}: ****` : `${c.label}: NT$${Number(c.parsed || 0).toLocaleString()}`
+                                    }
+                                }
+                            }
+                        }
+                    });
+                };
+                watch([currentTab, exposureScope, donutMode, donutIncludeCash, isMasked, exposureDonutData, donutDrillCategory], () => {
+                    if (currentTab.value === 'EXPOSURE') nextTick(() => renderExposureDonut());
+                });
+                const etfRebalance = computed(() => {
+                    const items = exposureRecords.value.filter(r =>
+                        (exposureScope.value === 'TOTAL' || getExposureItemScope(r) === exposureScope.value)
+                        && r.type && r.type.includes('ETF'));
+                    const val1x = items.filter(r => Number(r.leverage || 1) < 1.5).reduce((s, r) => s + getExposureItemValue(r), 0);
+                    const val2x = items.filter(r => Number(r.leverage || 1) >= 1.5).reduce((s, r) => s + getExposureItemValue(r), 0);
+                    const base = val1x + val2x;
+                    const currentPct = base > 0 ? ((val1x + val2x * 2) / base) * 100 : null;
+                    let advice = '資料不足：此視角尚無 ETF 部位。';
+                    if (currentPct !== null) {
+                        if (currentPct >= 160) advice = '曝險達 160% 以上，建議分批將超額 2x 轉回 1x，回到 140%-160% 緩衝區間。';
+                        else if (currentPct >= 140) advice = '目前在 140%-160% 緩衝區間內，維持 50% 1x + 50% 2x，現金流優先補低比重。';
+                        else advice = '曝險低於 140%，若要回到常態 150%，以現金流優先補 2x 低比重部位，分批調整。';
+                    }
+                    return { val1x, val2x, currentPct, advice };
+                });
+                const stressTestRows = computed(() => {
+                    const sum = activeScopeSummary.value;
+                    const mortgage = scopeSummaries.value.MORTGAGE;
+                    return [15, 25, 35].map(dropPct => {
+                        const factor = 1 - dropPct / 100;
+                        const assets = (sum.assets || 0) * factor;
+                        const netWorth = assets - (sum.debts || 0);
+                        const mortgageAssets = (mortgage.assets || 0) * factor;
+                        return {
+                            dropPct, assets, netWorth,
+                            netChange: netWorth - (sum.netWorth || 0),
+                            coveragePct: mortgage.debts > 0 ? (mortgageAssets / mortgage.debts) * 100 : null
+                        };
+                    });
+                });
 
                 const exposureGroupStats = computed(() => {
                     const byId = new Map(exposureRecords.value.map(x => [x.id, x]));
@@ -2793,8 +3161,8 @@
                         const totClosed = winCount + lossCount;
                         return {
                             group: g,
-                            title: g === 'A' ? '混合進階池（APP榜單＋核心池）' : '純放風箏榜單（APP嚴格對照）',
-                            subtitle: g === 'A' ? '放風箏榜單為主，輔以台美 50 檔核心流動池' : '嚴格只操作 cloud/watchlist.json 放風箏榜單',
+                            title: g === 'A' ? '成值營收池（APP榜單篩選）' : '榜單人格組（APP榜單全體）',
+                            subtitle: g === 'A' ? 'APP 榜單母體，成值＋營收達標入池（台股成值>=5億、美股>=5,000萬美元，營收創高或年增>=30%），不標人格' : 'APP 榜單全體，照人格排行買進',
                             prefix, displayCurrency, decimals,
                             initCap, equity, cash, holdingsVal,
                             totalPnl: equity - initCap,
@@ -2859,9 +3227,581 @@
                             if (acc && Array.isArray(acc.trades)) out.push(...acc.trades);
                         });
                     });
-                    return out.sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 80);
+                    return out.sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 500);
                 });
 
+                // A 組成值營收池不標人格；舊 CORE_UNIVERSE 顯示核心池（舊）
+                const aiPersonaLabel = (x) => {
+                    if (!x) return '';
+                    if (x.source === 'TURNOVER_REVENUE_POOL' || !x.persona) return '成值營收池';
+                    return x.persona;
+                };
+                const aiSourceLabel = (x) => {
+                    if (!x) return '';
+                    if (x.source === 'TURNOVER_REVENUE_POOL') return '成值營收池';
+                    if (x.source === 'CORE_UNIVERSE') return '核心池（舊）';
+                    return 'APP榜';
+                };
+                const windRegimeLabel = (regime) => ({
+                    'STRONG_WIND': '強風', 'MILD_STRONG': '陣風', 'TRANSITION': '亂流', 'NO_WIND': '無風', 'UNKNOWN': '風度不明'
+                }[regime] || regime || '風度不明');
+
+                const aiFundStats = computed(() => {
+                    const st = aiFundState.value;
+                    const fx = Number((st && st.exchange_rate) || exchangeRate.value || 32.0);
+                    const mkts = aiFundMarket.value === 'ALL' ? ['TW', 'US'] : [aiFundMarket.value];
+                    return ['A', 'B'].map(g => {
+                        let settled = 0, wins = 0, losses = 0, winSum = 0, lossSum = 0, tradeCount = 0, slippageTWD = 0, initCapTWD = 0;
+                        if (st && st.accounts) mkts.forEach(m => {
+                            const acc = st.accounts[`${g}_${m}`];
+                            if (!acc) return;
+                            const mult = m === 'US' ? fx : 1;
+                            initCapTWD += (acc.initial_capital_twd || (acc.initial_capital || 0) * mult);
+                            (acc.trades || []).forEach(tr => {
+                                tradeCount++;
+                                slippageTWD += Math.abs(tr.gross_amount || tr.net_amount || 0) * 0.001 * mult;
+                                if (tr.realized_pnl !== null && tr.realized_pnl !== undefined && (tr.action === 'SELL' || tr.action === 'SCALE_OUT')) {
+                                    settled++;
+                                    const pnl = Number(tr.realized_pnl || 0) * mult;
+                                    if (pnl >= 0) { wins++; winSum += pnl; } else { losses++; lossSum += Math.abs(pnl); }
+                                }
+                            });
+                        });
+                        const avgWin = wins > 0 ? winSum / wins : 0;
+                        const avgLoss = losses > 0 ? lossSum / losses : 0;
+                        return {
+                            group: g, settled, wins, losses, tradeCount,
+                            winRate: settled > 0 ? Math.round((wins / settled) * 100) : 0,
+                            payoffRatio: (wins > 0 && losses > 0 && avgLoss > 0) ? avgWin / avgLoss : null,
+                            slippageTWD,
+                            slippagePct: initCapTWD > 0 ? (slippageTWD / initCapTWD) * 100 : 0
+                        };
+                    });
+                });
+
+                // 成交明細年/月/日三層收合
+                const expandedTradeKeys = ref({});
+                const aiFundTradesGrouped = computed(() => {
+                    const years = {};
+                    aiFundTrades.value.forEach(tr => {
+                        const d = String(tr.date || '').slice(0, 10);
+                        if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+                        const y = d.slice(0, 4), ym = d.slice(0, 7);
+                        years[y] = years[y] || { key: y, label: `${y} 年`, count: 0, aCount: 0, bCount: 0, realized: 0, months: {} };
+                        const Y = years[y];
+                        Y.months[ym] = Y.months[ym] || { key: ym, label: `${ym} 月`, count: 0, aCount: 0, bCount: 0, realized: 0, days: {} };
+                        const M = Y.months[ym];
+                        M.days[d] = M.days[d] || { key: d, label: d, count: 0, aCount: 0, bCount: 0, realized: 0, trades: [] };
+                        const D = M.days[d];
+                        const fx = tr.market === 'US' ? Number((aiFundState.value && aiFundState.value.exchange_rate) || exchangeRate.value || 32.0) : 1;
+                        const realized = (tr.realized_pnl !== null && tr.realized_pnl !== undefined) ? Number(tr.realized_pnl || 0) * fx : 0;
+                        [Y, M, D].forEach(node => {
+                            node.count++;
+                            if (tr.group === 'A') node.aCount++; else node.bCount++;
+                            node.realized += realized;
+                        });
+                        D.trades.push(tr);
+                    });
+                    return Object.values(years).sort((a, b) => b.key.localeCompare(a.key)).map(Y => ({
+                        ...Y,
+                        months: Object.values(Y.months).sort((a, b) => b.key.localeCompare(a.key)).map(M => ({
+                            ...M,
+                            days: Object.values(M.days).sort((a, b) => b.key.localeCompare(a.key))
+                        }))
+                    }));
+                });
+                const latestTradeDayKey = computed(() => {
+                    const g = aiFundTradesGrouped.value;
+                    return (g.length && g[0].months.length && g[0].months[0].days.length) ? g[0].months[0].days[0].key : '';
+                });
+                const isTradeNodeExpanded = (key) => {
+                    if (key in expandedTradeKeys.value) return !!expandedTradeKeys.value[key];
+                    // 預設：最新年/月/日展開，其餘收合
+                    return key === latestTradeDayKey.value || key === latestTradeDayKey.value.slice(0, 7) || key === latestTradeDayKey.value.slice(0, 4);
+                };
+                const toggleTradeNode = (key) => { expandedTradeKeys.value = { ...expandedTradeKeys.value, [key]: !isTradeNodeExpanded(key) }; };
+                const setAllTradeNodes = (expand) => {
+                    const next = {};
+                    aiFundTradesGrouped.value.forEach(Y => {
+                        next[Y.key] = expand;
+                        Y.months.forEach(M => { next[M.key] = expand; M.days.forEach(D => { next[D.key] = expand; }); });
+                    });
+                    expandedTradeKeys.value = next;
+                };
+
+                // 策略版本沿革：資料來源 config/strategy_changelog.md，不在前端寫死內容
+                const showStrategyChangelog = ref(false);
+                const strategyChangelogText = ref('');
+                const toggleStrategyChangelog = async () => {
+                    showStrategyChangelog.value = !showStrategyChangelog.value;
+                    if (!showStrategyChangelog.value || strategyChangelogText.value) return;
+                    for (const url of ['../config/strategy_changelog.md', '/config/strategy_changelog.md', 'config/strategy_changelog.md']) {
+                        try {
+                            const r = await fetch(url, { cache: 'no-store' });
+                            if (r.ok) { strategyChangelogText.value = await r.text(); return; }
+                        } catch (e) { /* try next */ }
+                    }
+                    strategyChangelogText.value = '無法從前端載入 config/strategy_changelog.md（本機服務未提供此檔），請於 repo 的 config/strategy_changelog.md 查看策略版本沿革。';
+                };
+
+// IG 輪播匯出：每日 5 頁 / 週報 6 頁，1080x1350
+// 只顯示 AI 模擬基金操作（代號/買賣成本依使用者 2026-12-12 決定），真實持股與資產永不進圖卡。
+// 每頁下方固定註明非投資建議。
+const igPreview = ref({ show: false, kind: 'daily', market: 'TW', text: '', pages: [], sets: [], activeSet: 0, msg: ''});
+const _igPct = (v) => `${Number(v || 0) >= 0? '+': ''}${Number(v || 0).toFixed(2)}%`;
+const _igAllReports = (market) => {
+const st = aiFundState.value;
+if (!st || !Array.isArray(st.daily_reports)) return [];
+return st.daily_reports.filter(r => r.market === market).slice(0, 45);
+};
+const _igCards = (market) => {
+const st = aiFundState.value;
+if (!st || !st.accounts) return [];
+return ['A', 'B'].map(g => {
+const acc = st.accounts[`${g}_${market}`] || {};
+const holdingsVal = (acc.positions || []).reduce((s, x) => s + (x.shares || 0) * (x.current_price || 0), 0);
+const equity = (acc.cash || 0) + holdingsVal;
+const initCap = acc.initial_capital || 0;
+let wins = 0, losses = 0;
+(acc.trades || []).forEach(tr => {
+if (tr.action === 'SELL' || tr.action === 'SCALE_OUT') {
+if ((tr.realized_pnl || 0) >= 0) wins++; else losses++;
+}
+});
+return {
+group: g, equity, holdingsVal,
+returnPct: initCap > 0 ? ((equity - initCap) / initCap) * 100 : 0,
+exposurePct: equity > 0 ? (holdingsVal / equity) * 100 : 0,
+positionCount: (acc.positions || []).length,
+winRate: (wins + losses) > 0 ? Math.round((wins / (wins + losses)) * 100) : 0
+};
+});
+};
+const _igReports = (market) => {
+const reps = _igAllReports(market);
+if (!reps.length) return { date: todayDate, reps: [], prevReps: []};
+const date = reps[0].date;
+return {
+date,
+reps: reps.filter(r => r.date === date),
+prevReps: reps.filter(r => r.date < date).slice(0, 2)
+};
+};
+const _igWindText = (reps) => reps.length
+? reps.map(r => `${r.market === 'US'? '美股': '台股'}${windRegimeLabel(r.wind_regime)}`).join('・')
+: '風度不明';
+const _igAdvice = (reps) => {
+const regimes = reps.map(r => r.wind_regime);
+if (regimes.includes('STRONG_WIND')) return '強風順勢：照人格與評分進場，水位上限 85%，守移動保本。';
+if (regimes.includes('MILD_STRONG')) return '陣風起風：擇優試單，水位上限 70%，不追高。';
+if (regimes.includes('TRANSITION')) return '亂流震盪：縮水位至 45%，不買打工型，破線先退。';
+if (regimes.includes('NO_WIND')) return '無風循環：水位上限 25%，僅老闆／成長型低檔分批，保留現金。';
+return '風度不明：水位上限 25%，僅老闆／成長型，先觀察不躁進。';
+};
+const _igTradesBetween = (fromDate, toDate, market) => {
+const st = aiFundState.value;
+const out = [];
+if (st && st.accounts) ['A', 'B'].forEach(g => {
+const acc = st.accounts[`${g}_${market}`];
+if (acc && Array.isArray(acc.trades)) out.push(...acc.trades);
+});
+return out
+.filter(tr => String(tr.date || '').slice(0, 10) >= fromDate && String(tr.date || '').slice(0, 10) <= toDate)
+.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+};
+const _igTradeLine = (tr) => {
+const act = tr.action === 'BUY'? '買進': (tr.action === 'SCALE_OUT'? '停利賣半': '賣出');
+const cur = tr.market === 'US'? 'US$': 'NT$';
+const pnl = (tr.realized_pnl!== null && tr.realized_pnl!== undefined)
+? `，已實現 ${cur}${Number(tr.realized_pnl).toLocaleString(undefined, { maximumFractionDigits: 0})}`: '';
+return `${tr.group}組 ${act} ${tr.symbol}${tr.name? ' ' + tr.name: ''}｜${Number(tr.shares).toLocaleString()} 股 @ ${cur}${Number(tr.price).toLocaleString(undefined, { maximumFractionDigits: 2})}${pnl}`;
+};
+const _igCurve = (market) => {
+const st = aiFundState.value;
+if (!st ||!st.accounts) return { labels: [], a: [], b: [], bench: []};
+const mkts = [market];
+const dateSet = new Set();
+['A', 'B'].forEach(g => mkts.forEach(m => {
+(st.accounts[`${g}_${m}`]?.equity_curve || []).forEach(pt => dateSet.add(pt.date));
+}));
+const labels = Array.from(dateSet).sort().slice(-30);
+const seriesFor = (g) => labels.map(dt => {
+let sumInit = 0, sumEq = 0;
+mkts.forEach(m => {
+const acc = st.accounts[`${g}_${m}`];
+if (!acc ||!acc.equity_curve?.length) return;
+const pt = [...acc.equity_curve].reverse().find(x => x.date <= dt) || acc.equity_curve[0];
+if (market === 'US') { sumInit += acc.initial_capital || 0; sumEq += pt.equity || 0;}
+else { sumInit += acc.initial_capital_twd || 1000000; sumEq += pt.equity_twd || 0;}
+});
+return sumInit > 0? ((sumEq - sumInit) / sumInit) * 100: 0;
+});
+const bench = labels.map(dt => {
+const vals = [];
+mkts.forEach(m => {
+const acc = st.accounts[`A_${m}`];
+if (!acc ||!acc.equity_curve?.length) return;
+const pt = [...acc.equity_curve].reverse().find(x => x.date <= dt) || acc.equity_curve[0];
+vals.push(Number(pt.benchmark_return_pct || 0));
+});
+return vals.length? vals.reduce((a, b) => a + b, 0) / vals.length: 0;
+});
+return { labels, a: seriesFor('A'), b: seriesFor('B'), bench};
+};
+
+let _igCurrentMarket = 'TW';
+const _igPage = (title, subtitle, pageNo, pageTotal) => {
+const canvas = document.createElement('canvas');
+canvas.width = 1080; canvas.height = 1350;
+const ctx = canvas.getContext('2d');
+ctx.fillStyle = '#FAF8F4'; ctx.fillRect(0, 0, 1080, 1350);
+ctx.fillStyle = _igCurrentMarket === 'US' ? '#8C2B23' : '#1B2A4A'; ctx.fillRect(0, 0, 1080, 200);
+ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 58px sans-serif';
+ctx.fillText(title, 70, 100);
+ctx.font = '34px sans-serif'; ctx.fillStyle = '#C5CEDE';
+ctx.fillText(subtitle, 70, 160);
+// 每頁下方固定註明非投資建議 + 頁碼
+ctx.fillStyle = '#68707A'; ctx.font = '30px sans-serif';
+ctx.fillText('放風箏 AI 模擬紀錄，非投資建議。', 70, 1285);
+ctx.textAlign = 'right';
+ctx.fillText(`${pageNo} / ${pageTotal}`, 1010, 1285);
+ctx.textAlign = 'left';
+return { canvas, ctx};
+};
+const _igWrap = (ctx, text, x, y, maxWidth, lineHeight, maxLines) => {
+const chars = String(text || '').split('');
+let line = '', lines = 0;
+for (const ch of chars) {
+if (ctx.measureText(line + ch).width > maxWidth && line) {
+ctx.fillText(line, x, y); y += lineHeight; lines++; line = ch;
+if (maxLines && lines >= maxLines) return y;
+} else line += ch;
+}
+if (line) { ctx.fillText(line, x, y); y += lineHeight;}
+return y;
+};
+const _igCard = (ctx, y, title, big, sub, bigColor, compact) => {
+const h = compact ? 160 : 190;
+ctx.fillStyle = '#F3EDE2'; ctx.fillRect(70, y, 940, h);
+ctx.strokeStyle = '#E6E1D6'; ctx.strokeRect(70, y, 940, h);
+ctx.fillStyle = '#1B2A4A'; ctx.font = 'bold 40px sans-serif';
+ctx.fillText(title, 110, y + (compact ? 54 : 62));
+ctx.fillStyle = bigColor || '#1B2A4A'; ctx.font = 'bold 68px sans-serif';
+ctx.fillText(big, 110, y + (compact ? 128 : 150));
+if (sub) { ctx.fillStyle = '#374151'; ctx.font = '30px sans-serif'; ctx.textAlign = 'right'; ctx.fillText(sub, 970, y + (compact ? 128 : 150)); ctx.textAlign = 'left'; }
+return y + h + (compact ? 20 : 30);
+};
+const _igList = (ctx, y, heading, lines, emptyText) => {
+ctx.fillStyle = '#1B2A4A'; ctx.font = 'bold 42px sans-serif';
+ctx.fillText(heading, 70, y); y += 30;
+ctx.font = '34px sans-serif'; ctx.fillStyle = '#374151';
+const shown = (lines && lines.length)? lines.slice(0, 7): [emptyText || '無資料'];
+shown.forEach(line => { y = _igWrap(ctx, '・' + line, 70, y + 52, 940, 46, 2);});
+return y + 30;
+};
+// 大段落分頁：一張放不下就自動跳頁，段落標題跟著走，續頁標（續）
+const _igChunkSections = (sections) => {
+const estLine = (line) => Math.ceil(String(line).length / 25) * 46 + 52;
+const chunks = [];
+let cur = [], curH = 300;
+sections.forEach(sec => {
+const lines = (sec.lines && sec.lines.length) ? sec.lines : [sec.empty || '無資料'];
+let idx = 0;
+while (idx < lines.length) {
+if (curH + 90 > 1150 && cur.length) { chunks.push(cur); cur = []; curH = 300; }
+const chunkLines = [];
+curH += 90;
+while (idx < lines.length && curH + estLine(lines[idx]) <= 1150) {
+chunkLines.push(lines[idx]); curH += estLine(lines[idx]); idx++;
+}
+if (!chunkLines.length) { chunkLines.push(lines[idx]); idx++; }
+cur.push({ heading: sec.heading, lines: chunkLines });
+if (idx < lines.length) { chunks.push(cur); cur = []; curH = 300; }
+}
+curH += 20;
+});
+if (cur.length) chunks.push(cur);
+return chunks.length ? chunks : [[]];
+};
+const _igSectionPages = (pages, title, subtitle, sections, startPageNo, total) => {
+const chunks = _igChunkSections(sections);
+chunks.forEach((chunk, ci) => {
+const pageTitle = ci === 0 ? title : `${title}（續）`;
+const { canvas, ctx } = _igPage(pageTitle, subtitle, startPageNo + ci, total);
+let y = 300;
+chunk.forEach(sec => { y = _igList(ctx, y, sec.heading, sec.lines); y += 20; });
+pages.push({ title: pageTitle, imgUrl: canvas.toDataURL('image/png') });
+});
+return chunks.length;
+};
+const _igDrawCurve = (ctx, y, curve) => {
+const x0 = 90, x1 = 990, y0 = y, y1 = y + 260;
+ctx.fillStyle = '#F3EDE2'; ctx.fillRect(70, y0 - 20, 940, 360);
+ctx.strokeStyle = '#E6E1D6'; ctx.strokeRect(70, y0 - 20, 940, 360);
+const all = [...curve.a,...curve.b,...curve.bench, 0];
+const min = Math.min(...all), max = Math.max(...all), span = (max - min) || 1;
+const px = (i) => curve.labels.length <= 1? (x0 + x1) / 2: x0 + (i / (curve.labels.length - 1)) * (x1 - x0);
+const py = (v) => y1 - ((v - min) / span) * (y1 - y0);
+ctx.strokeStyle = '#E6E1D6'; ctx.beginPath(); ctx.moveTo(x0, py(0)); ctx.lineTo(x1, py(0)); ctx.stroke();
+[['a', '#1B2A4A'], ['b', '#B89558'], ['bench', '#2B7A54']].forEach(([key, color]) => {
+if (!curve[key].length) return;
+ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.beginPath();
+curve[key].forEach((v, i) => { if (i === 0) ctx.moveTo(px(i), py(v)); else ctx.lineTo(px(i), py(v));});
+ctx.stroke(); ctx.lineWidth = 1;
+});
+ctx.font = '30px sans-serif';
+ctx.fillStyle = '#1B2A4A'; ctx.fillText('— A 成值營收池', 110, y1 + 55);
+ctx.fillStyle = '#B89558'; ctx.fillText('— B 榜單人格組', 430, y1 + 55);
+ctx.fillStyle = '#2B7A54'; ctx.fillText('— 大盤基準', 750, y1 + 55);
+return y1 + 90;
+};
+const _igBattleCards = (ctx, y, cards, benchRet, benchLabel, compact) => {
+const a = cards.find(c => c.group === 'A') || {};
+const b = cards.find(c => c.group === 'B') || {};
+y = _igCard(ctx, y, '實驗組 A・成值營收池', _igPct(a.returnPct),
+`水位 ${Number(a.exposurePct || 0).toFixed(1)}%｜持股 ${a.positionCount || 0} 檔｜勝率 ${a.winRate || 0}%`,
+Number(a.returnPct || 0) < 0? '#2B7A54': '#8C2B23');
+y = _igCard(ctx, y, '對照組 B・榜單人格組', _igPct(b.returnPct),
+`水位 ${Number(b.exposurePct || 0).toFixed(1)}%｜持股 ${b.positionCount || 0} 檔｜勝率 ${b.winRate || 0}%`,
+Number(b.returnPct || 0) < 0? '#2B7A54': '#8C2B23');
+y = _igCard(ctx, y, '大盤基準', benchRet === null || benchRet === undefined? '—': _igPct(benchRet), benchLabel || '0050 / QQQ',
+Number(benchRet || 0) < 0? '#2B7A54': '#8C2B23', compact);
+return y;
+};
+
+const _igCoverPage = (title, subtitle, verdict, cards, benchRet, pageTotal, logoImg, benchLabel, market) => {
+const canvas = document.createElement('canvas');
+canvas.width = 1080; canvas.height = 1350;
+const ctx = canvas.getContext('2d');
+// 封面底色：台股紀錄表藏青色、美股標準紅
+ctx.fillStyle = market === 'US' ? '#8C2B23' : '#1B2A4A'; ctx.fillRect(0, 0, 1080, 1350);
+ctx.fillStyle = '#B89558'; ctx.fillRect(0, 0, 1080, 14);
+// 放風箏帳本圖示
+if (logoImg) {
+ctx.save();
+ctx.beginPath();
+const r = 36, x = 70, y = 80, s = 220;
+ctx.roundRect(x, y, s, s, r);
+ctx.clip();
+ctx.drawImage(logoImg, x, y, s, s);
+ctx.restore();
+ctx.strokeStyle = '#B89558'; ctx.lineWidth = 4;
+ctx.beginPath(); ctx.roundRect(x, y, s, s, r); ctx.stroke(); ctx.lineWidth = 1;
+}
+ctx.fillStyle = '#F6E2BE'; ctx.font = 'bold 36px sans-serif';
+ctx.fillText('放風箏帳本', 330, 150);
+ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 72px sans-serif';
+ctx.fillText(title, 330, 240);
+ctx.fillStyle = '#C5CEDE'; ctx.font = '34px sans-serif';
+ctx.fillText(subtitle, 330, 300, 680);
+ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 52px sans-serif';
+let y = _igWrap(ctx, verdict, 70, 410, 940, 66, 2);
+y = _igBattleCards(ctx, y + 20, cards, benchRet, benchLabel, true);
+ctx.fillStyle = '#C5CEDE'; ctx.font = '34px sans-serif';
+ctx.fillText('往右滑看風向、觀察名單與操作 →', 70, Math.min(y + 30, 1215));
+ctx.font = '30px sans-serif';
+ctx.fillText('放風箏 AI 模擬紀錄，非投資建議。', 70, 1285);
+ctx.textAlign = 'right';
+ctx.fillText(`1 / ${pageTotal}`, 1010, 1285);
+ctx.textAlign = 'left';
+return canvas;
+};
+const _buildIGDailyPages = (logoImg, market) => {
+_igCurrentMarket = market;
+const mktLabel = market === 'US' ? '美股' : '台股';
+const benchLabel = market === 'US' ? 'QQQ' : '0050';
+const { date, reps, prevReps} = _igReports(market);
+const cards = _igCards(market);
+const a = cards.find(c => c.group === 'A') || {};
+const b = cards.find(c => c.group === 'B') || {};
+const benchRet = reps.length && reps[0].group_a_summary
+? Number(reps[0].group_a_summary.benchmark_return_pct || 0): null;
+const wind = _igWindText(reps);
+const prevWind = prevReps.length? _igWindText(prevReps): '';
+const trades = _igTradesBetween(date, date, market);
+const candA = reps.flatMap(r => (r.top_candidates_a || []).map(c => `${c.symbol}${c.name? ' ' + c.name: ''}｜評分 ${Number(c.score || 0).toFixed(0)}${c.note? '｜' + c.note: ''}`));
+const candB = reps.flatMap(r => (r.top_candidates_b || []).map(c => `${c.symbol}${c.name? ' ' + c.name: ''}｜${c.persona || '榜單'}｜評分 ${Number(c.score || 0).toFixed(0)}`));
+const verdict = trades.length
+? `今日操作 ${trades.length} 筆，守風度、守防守。`
+: '今日無操作，守紀律也是操作。';
+const pages = [];
+const _dailyChunks = _igChunkSections([
+{ heading: 'A', lines: candA.slice(0, 5), empty: 'x' },
+{ heading: 'B', lines: candB.slice(0, 5), empty: 'x' }
+]).length + _igChunkSections([
+{ heading: '成交', lines: trades.map(_igTradeLine), empty: 'x' },
+{ heading: '操作理由', lines: trades.slice(0, 4).map(tr => `${tr.symbol}：${tr.reason || '依策略規則執行'}`), empty: 'x' }
+]).length;
+const total = 3 + _dailyChunks;
+// 1 封面
+{
+const canvas = _igCoverPage(`${mktLabel} AI 每日戰報`, `${date}｜風度：${wind}`, verdict, cards, benchRet, total, logoImg, benchLabel, market);
+pages.push({ title: '封面', imgUrl: canvas.toDataURL('image/png')});
+}
+// 2 風向與循環
+{
+const { canvas, ctx} = _igPage('今日風向與循環', `${date}｜${wind}`, 2, total);
+let y = 300;
+y = _igList(ctx, y, '風度變化', [
+`今日：${wind}`,
+prevWind? `前一交易日：${prevWind}${prevWind === wind? '（未變）': '（已轉換）'}`: '前一交易日：無紀錄',
+...reps.map(r => `${r.market === 'US'? '美股': '台股'}：${r.wind_summary || windRegimeLabel(r.wind_regime)}（來源 ${r.wind_source || '—'}）`)
+]);
+y = _igList(ctx, y + 20, '操作建議', [_igAdvice(reps), '進場評分門檻 75 分、風報比 >= 1.5、禁當沖。']);
+pages.push({ title: '風向與循環', imgUrl: canvas.toDataURL('image/png')});
+}
+// 3 觀察名單（放不下自動跳頁）
+let _pn = 3;
+_pn += _igSectionPages(pages, '列入觀察名單', `${date}｜未買不代表不看`, [
+{ heading: 'A 組・成值營收池', lines: candA.slice(0, 5), empty: '今日無達標入池標的' },
+{ heading: 'B 組・榜單人格組', lines: candB.slice(0, 5), empty: '今日無榜單候選' }
+], _pn, total);
+// 4 今日操作（AI 模擬，可顯示代號與買賣成本；放不下自動跳頁）
+_pn += _igSectionPages(pages, '今日操作', `${date}｜AI 模擬成交`, [
+{ heading: `成交 ${trades.length} 筆`, lines: trades.map(_igTradeLine), empty: '今日無操作，守紀律也是操作' },
+...(trades.length ? [{ heading: '操作理由', lines: trades.slice(0, 4).map(tr => `${tr.symbol}：${tr.reason || '依策略規則執行'}`) }] : [])
+], _pn, total);
+// 5 目前戰況
+{
+const { canvas, ctx} = _igPage('目前戰況', `${date}｜累計報酬`, _pn, total);
+let y = _igBattleCards(ctx, 260, cards, benchRet, benchLabel, true);
+y = _igDrawCurve(ctx, y + 10, _igCurve(market));
+ctx.fillStyle = '#374151'; ctx.font = '34px sans-serif';
+_igWrap(ctx, `A 組水位 ${Number(a.exposurePct || 0).toFixed(1)}%、B 組水位 ${Number(b.exposurePct || 0).toFixed(1)}%，明日照風度與評分走，不預測、不追高。`, 70, y + 20, 940, 48, 3);
+pages.push({ title: '目前戰況', imgUrl: canvas.toDataURL('image/png')});
+}
+const text = [
+`${date}｜風度：${wind}`,
+verdict,
+`A 成值營收池 ${_igPct(a.returnPct)}（水位 ${Number(a.exposurePct || 0).toFixed(1)}%）｜B 榜單人格組 ${_igPct(b.returnPct)}（水位 ${Number(b.exposurePct || 0).toFixed(1)}%）｜基準 ${benchRet === null? '—': _igPct(benchRet)}`,
+'守風度、守防守、禁當沖。模擬紀錄，非投資建議。',
+'#放風箏選股 #AI實戰 #風度'
+].join('\n');
+return { date, pages, text, market, mktLabel};
+};
+
+const _buildIGWeeklyPages = (logoImg, market) => {
+_igCurrentMarket = market;
+const mktLabel = market === 'US' ? '美股' : '台股';
+const benchLabel = market === 'US' ? 'QQQ' : '0050';
+const repsAll = _igAllReports(market);
+const dates = [...new Set(repsAll.map(r => r.date))].sort().slice(-5);
+const fromDate = dates[0] || todayDate;
+const toDate = dates[dates.length - 1] || todayDate;
+const reps = repsAll.filter(r => dates.includes(r.date));
+const cards = _igCards(market);
+const a = cards.find(c => c.group === 'A') || {};
+const b = cards.find(c => c.group === 'B') || {};
+const benchRet = reps.length && reps[0].group_a_summary
+? Number(reps[0].group_a_summary.benchmark_return_pct || 0): null;
+const trades = _igTradesBetween(fromDate, toDate, market);
+const settled = trades.filter(tr => tr.realized_pnl!== null && tr.realized_pnl!== undefined);
+const best = settled.length? [...settled].sort((x, y) => Number(y.realized_roi_pct || 0) - Number(x.realized_roi_pct || 0))[0]: null;
+const worst = settled.length? [...settled].sort((x, y) => Number(x.realized_roi_pct || 0) - Number(y.realized_roi_pct || 0))[0]: null;
+const latestReps = repsAll.filter(r => r.date === toDate);
+const candA = latestReps.flatMap(r => (r.top_candidates_a || []).map(c => `${c.symbol}${c.name? ' ' + c.name: ''}｜評分 ${Number(c.score || 0).toFixed(0)}`));
+const candB = latestReps.flatMap(r => (r.top_candidates_b || []).map(c => `${c.symbol}${c.name? ' ' + c.name: ''}｜${c.persona || '榜單'}｜評分 ${Number(c.score || 0).toFixed(0)}`));
+const pages = [];
+const total = 5 + _igChunkSections([
+{ heading: 'A', lines: candA.slice(0, 5), empty: 'x' },
+{ heading: 'B', lines: candB.slice(0, 5), empty: 'x' }
+]).length;
+const range = `${fromDate} ~ ${toDate}`;
+// 1 封面
+{
+const canvas = _igCoverPage(`${mktLabel} AI 週報`, `${range}｜近 ${dates.length} 個交易日`, `本週操作 ${trades.length} 筆，風度決定水位，紀律決定結果。`, cards, benchRet, total, logoImg, benchLabel, market);
+pages.push({ title: '封面', imgUrl: canvas.toDataURL('image/png')});
+}
+// 2 本週風向地圖
+{
+const { canvas, ctx} = _igPage('本週風向地圖', range, 2, total);
+const lines = dates.map(d => {
+const dayReps = repsAll.filter(r => r.date === d);
+return `${d}｜${_igWindText(dayReps)}`;
+});
+let y = _igList(ctx, 300, '每日風度', lines, '本週尚無戰報紀錄');
+y = _igList(ctx, y + 20, '下週應對', [_igAdvice(latestReps)]);
+pages.push({ title: '本週風向地圖', imgUrl: canvas.toDataURL('image/png')});
+}
+// 3 本週成績
+{
+const { canvas, ctx} = _igPage('本週成績', `${range}｜累計報酬`, 3, total);
+let y = _igBattleCards(ctx, 260, cards, benchRet, benchLabel, true);
+y = _igDrawCurve(ctx, y + 10, _igCurve(market));
+pages.push({ title: '本週成績', imgUrl: canvas.toDataURL('image/png')});
+}
+// 4 操作回顧
+{
+const { canvas, ctx} = _igPage('本週操作回顧', `${range}｜成交 ${trades.length} 筆`, 4, total);
+let y = 300;
+y = _igList(ctx, y, '最佳／最差已結算', [
+best? `最佳：${_igTradeLine(best)}（${_igPct(best.realized_roi_pct)}）`: '最佳：本週無已結算交易',
+worst && worst!== best? `最差：${_igTradeLine(worst)}（${_igPct(worst.realized_roi_pct)}）`: '最差：本週無第二筆已結算交易'
+]);
+y = _igList(ctx, y + 20, '紀律檢視', [
+`A 組勝率 ${a.winRate || 0}%、B 組勝率 ${b.winRate || 0}%（未滿 30 筆已結算僅供參考）`,
+'禁當沖、評分門檻 75 分、破線防守，照規則執行不凹單。'
+]);
+pages.push({ title: '操作回顧', imgUrl: canvas.toDataURL('image/png')});
+}
+// 5 下週觀察名單（放不下自動跳頁）
+let _pn = 5;
+_pn += _igSectionPages(pages, '下週觀察名單', `${toDate} 最新候選`, [
+{ heading: 'A 組・成值營收池', lines: candA.slice(0, 5), empty: '目前無達標入池標的' },
+{ heading: 'B 組・榜單人格組', lines: candB.slice(0, 5), empty: '目前無榜單候選' }
+], _pn, total);
+// 6 目前戰況與下週計畫
+{
+const { canvas, ctx} = _igPage('目前戰況與下週計畫', range, _pn, total);
+let y = _igBattleCards(ctx, 280, cards, benchRet, benchLabel, true);
+ctx.fillStyle = '#374151'; ctx.font = '34px sans-serif';
+_igWrap(ctx, `下週計畫：${_igAdvice(latestReps)}風度轉換先調水位，候選達 75 分才進場。`, 70, y + 30, 940, 48, 4);
+pages.push({ title: '目前戰況與下週計畫', imgUrl: canvas.toDataURL('image/png')});
+}
+const text = [
+`【放風箏 ${mktLabel} AI 週報】${range}`,
+`本週操作 ${trades.length} 筆｜A 成值營收池 ${_igPct(a.returnPct)}｜B 榜單人格組 ${_igPct(b.returnPct)}｜基準 ${benchRet === null? '—': _igPct(benchRet)}`,
+'守風度、守防守、禁當沖。模擬紀錄，非投資建議。',
+'#放風箏選股 #AI實戰 #風度 #週報'
+].join('\n');
+return { date: toDate, pages, text, market, mktLabel};
+};
+
+const prepareIGExport = (kind) => {
+const build = (logoImg) => {
+// 台美股分開、不同貼文：一次產生台股與美股兩組輪播，預覽切換、下載與文案各自獨立
+const sets = ['TW', 'US'].map(market =>
+kind === 'weekly'? _buildIGWeeklyPages(logoImg, market): _buildIGDailyPages(logoImg, market));
+const first = sets[0];
+igPreview.value = { show: true, kind, market: first.market, date: first.date, text: first.text, pages: first.pages, sets, activeSet: 0, msg: ''};
+};
+if (!kiteLogoUrl) { build(null); return; }
+const img = new Image();
+img.onload = () => build(img);
+img.onerror = () => build(null);
+img.src = kiteLogoUrl;
+};
+const igSwitchSet = (idx) => {
+const set = (igPreview.value.sets || [])[idx];
+if (!set) return;
+igPreview.value = { ...igPreview.value, activeSet: idx, market: set.market, date: set.date, text: set.text, pages: set.pages, msg: ''};
+};
+const copyIGText = async () => {
+try { await navigator.clipboard.writeText(igPreview.value.text); igPreview.value.msg = '已複製';}
+catch (e) { igPreview.value.msg = '複製失敗，請手動選取文字';}
+};
+const downloadIGImages = () => {
+const pages = igPreview.value.pages || [];
+pages.forEach((page, i) => {
+setTimeout(() => {
+const a = document.createElement('a');
+a.href = page.imgUrl;
+a.download = `kite-ig-${igPreview.value.kind}-${String(igPreview.value.market || 'tw').toLowerCase()}-${igPreview.value.date || todayDate}-${String(i + 1).padStart(2, '0')}.png`;
+a.click();
+}, i * 350);
+});
+igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
+};
                 const toggleAIReport = (key) => {
                     expandedAIReports.value[key] = !expandedAIReports.value[key];
                 };
@@ -2913,7 +3853,7 @@
 
                     const datasets = [];
                     if (aiFundView.value !== 'B') {
-                        datasets.push({ label: '實驗組 A（混合進階池）%', data: seriesFor('A'), borderColor: '#1B2A4A', backgroundColor: 'rgba(27,42,74,0.08)', borderWidth: 2.5, pointRadius: labels.length <= 20 ? 4 : 2, fill: false, tension: 0.25 });
+                        datasets.push({ label: '實驗組 A（成值營收池）%', data: seriesFor('A'), borderColor: '#1B2A4A', backgroundColor: 'rgba(27,42,74,0.08)', borderWidth: 2.5, pointRadius: labels.length <= 20 ? 4 : 2, fill: false, tension: 0.25 });
                     }
                     if (aiFundView.value !== 'A') {
                         datasets.push({ label: '對照組 B（純放風箏榜單）%', data: seriesFor('B'), borderColor: '#B89558', backgroundColor: 'rgba(184,149,88,0.08)', borderWidth: 2.5, pointRadius: labels.length <= 20 ? 4 : 2, fill: false, tension: 0.25 });
@@ -2921,6 +3861,7 @@
                     datasets.push({ label: '大盤基準 (%)', data: benchSeries, borderColor: '#2B7A54', borderWidth: 1.8, borderDash: [5, 4], pointRadius: 2, fill: false, tension: 0.2 });
 
                     if (aiFundChartInstance) aiFundChartInstance.destroy();
+                    if (typeof donutChartInstance !== 'undefined' && donutChartInstance) donutChartInstance.destroy();
                     aiFundChartInstance = new Chart(canvas.getContext('2d'), {
                         type: 'line',
                         data: { labels, datasets },
@@ -3014,13 +3955,88 @@
                 };
                 const hasRetireRole = computed(() => tabRecords.value.some(r => getRoleType(r.strategy) === '退休型'));
 
-                const suggestedPercent = computed(() => ({ '打工型': '-5%', '上班族型': '-10%', '老闆型': '-20%', '成長型': '-10%', '退休型': '永不停損' }[getRoleType(form.value.strategy)] || ''));
+                const suggestedPercent = computed(() => ({ '打工型': '-5%', '上班族型': '-5%', '老闆型': '-10%', '成長型': '守20W', '退休型': '永不停損' }[getRoleType(form.value.strategy)] || ''));
+                // 初始防守價自動計算（表單唯讀）：打工 x0.95、上班族 x0.95（-5%~-7% 預設 -5%）、
+                // 老闆 x0.90、成長守 20W（表單無均線資料，暫用 x0.90 成本停損價）、被動/退休不停損。
+                const defenseHint = computed(() => {
+                    const role = getRoleType(form.value.strategy);
+                    if (role === '退休型') return '定期定額，不停損';
+                    if (!form.value.buy_price) return '輸入買入單價後自動計算';
+                    if (role === '打工型') return '買入價 x0.95（另守買進長紅K低點，取較高者）';
+                    if (role === '上班族型') return '買入價 x0.95（-5%~-7% 預設 -5%，週趨勢參考週 5MA）';
+                    if (role === '老闆型') return '買入價 x0.90（守 20W，取較高者；資料不足暫用成本停損價）';
+                    if (role === '成長型') return '守 20W，乖離 >= +12% 分批調節（資料不足，暫用成本停損價 x0.90）';
+                    return '資料不足，暫用成本停損價 x0.90';
+                });
                 const autoCalculateDefense = () => {
                     if (!form.value.buy_price) { form.value.defense_price = null; return; }
                     const role = getRoleType(form.value.strategy);
                     if (role === '退休型') { form.value.defense_price = 0; return; }
-                    const mult = role === '打工型' ? 0.95 : (role === '老闆型' ? 0.80 : 0.90);
+                    const mult = (role === '打工型' || role === '上班族型') ? 0.95 : 0.90;
                     form.value.defense_price = Math.round(form.value.buy_price * mult * 100) / 100;
+                };
+
+                // --- 截圖自動新增（前端預填，後端無 OCR 端點，不接雲端 OCR、截圖不存伺服器） ---
+                const screenshotPreview = ref('');
+                const screenshotText = ref('');
+                const screenshotMsg = ref('');
+                const screenshotOk = ref(false);
+                const ocrLowFields = ref([]);
+                const clearScreenshot = () => {
+                    if (screenshotPreview.value) URL.revokeObjectURL(screenshotPreview.value);
+                    screenshotPreview.value = ''; screenshotText.value = ''; screenshotMsg.value = ''; ocrLowFields.value = [];
+                };
+                const _setScreenshotFile = (file) => {
+                    if (!file || !String(file.type || '').startsWith('image/')) {
+                        screenshotOk.value = false; screenshotMsg.value = '未辨識到代號 / 價格，請手動填寫'; return;
+                    }
+                    if (screenshotPreview.value) URL.revokeObjectURL(screenshotPreview.value);
+                    screenshotPreview.value = URL.createObjectURL(file);
+                    screenshotOk.value = true;
+                    screenshotMsg.value = '截圖已在本機預覽（不存伺服器）。請把辨識文字貼到下方再解析，或直接手動填寫。';
+                };
+                const onScreenshotFile = (e) => _setScreenshotFile(e.target.files && e.target.files[0]);
+                const onScreenshotPaste = (e) => {
+                    const items = (e.clipboardData && e.clipboardData.items) || [];
+                    for (const it of items) {
+                        if (it.type && it.type.startsWith('image/')) { _setScreenshotFile(it.getAsFile()); return; }
+                    }
+                };
+                const parseScreenshotText = () => {
+                    const text = String(screenshotText.value || '');
+                    const low = [];
+                    let found = 0;
+                    const num = (s) => { const v = parseFloat(String(s).replace(/,/g, '')); return isNaN(v) ? null : v; };
+                    // 代號：台股 4-6 位數字（可帶英文字母尾碼）或美股大寫代號
+                    const symTw = text.match(/(?:代號|股票|標的)?\s*[:：]?\s*\b(\d{4,6}[A-Z]?)\b/);
+                    const symUs = text.match(/(?:代號|股票|標的|symbol)?\s*[:：]?\s*\b([A-Z]{1,5})\b/);
+                    if (currentTab.value === 'TW' && symTw) { form.value.stock = symTw[1]; found++; if (!/代號|股票|標的/.test(text)) low.push('stock'); }
+                    else if (currentTab.value === 'US' && symUs) { form.value.stock = symUs[1]; found++; if (!/代號|股票|標的|symbol/i.test(text)) low.push('stock'); }
+                    const priceM = text.match(/(?:買入價|成交價|買價|價格|單價)\s*[:：]?\s*\$?([\d,]+(?:\.\d+)?)/);
+                    if (priceM && num(priceM[1]) !== null) { form.value.buy_price = num(priceM[1]); found++; }
+                    const sharesM = text.match(/(?:股數|數量|買入股數)\s*[:：]?\s*([\d,]+(?:\.\d+)?)\s*股?/);
+                    if (sharesM && num(sharesM[1]) !== null) { form.value.shares = num(sharesM[1]); found++; }
+                    const dateM = text.match(/(20\d{2})[-\/](\d{1,2})[-\/](\d{1,2})/);
+                    if (dateM) { form.value.buy_date = `${dateM[1]}-${String(dateM[2]).padStart(2, '0')}-${String(dateM[3]).padStart(2, '0')}`; found++; }
+                    const windM = text.match(/(強風|陣風|亂流|無風)/);
+                    if (windM) { form.value.entry_wind = windM[1]; found++; }
+                    const stratM = text.match(/(強勢日風箏|潛力日風箏|日拉回風箏|強勢週風箏|潛力週風箏|週趨勢風箏|週拉回風箏|廉價收購|龍頭風箏|成長期風箏)/);
+                    if (stratM) { form.value.strategy = stratM[1]; found++; }
+                    if (!priceM || !sharesM) {
+                        // 無關鍵字錨定的數字只能當低信心猜測，標黃要求人工確認
+                        const nums = (text.match(/[\d,]+(?:\.\d+)?/g) || []).map(num).filter(v => v !== null && v > 0);
+                        if (!priceM && nums.length) { form.value.buy_price = nums[0]; low.push('buy_price'); }
+                        if (!sharesM && nums.length > 1) { form.value.shares = nums[1]; low.push('shares'); }
+                    }
+                    ocrLowFields.value = low;
+                    autoCalculateDefense();
+                    if (!form.value.stock || !form.value.buy_price) {
+                        screenshotOk.value = false;
+                        screenshotMsg.value = '未辨識到代號 / 價格，請手動填寫';
+                    } else {
+                        screenshotOk.value = true;
+                        screenshotMsg.value = `已預填 ${found} 個欄位${low.length ? '，黃底欄位信心度低於 70% 請人工確認' : ''}，確認無誤後再寫入帳本。`;
+                    }
                 };
 
                 const getGroupTotalCost = (stock, market) => records.value.filter(r => r.stock === stock && r.market === market && r.status === '飛行中').reduce((s, r) => s + r.buy_price * r.shares, 0);
@@ -3051,7 +4067,9 @@
                         return true;
                     });
                     target.forEach(r => {
-                        const s = r.stock.trim().toUpperCase();
+                        // Group by ticker code so 2330 / 2330台積電 / $2330
+                        // collapse into one mobile card instead of separate rows.
+                        const s = extractExposureTicker(r.stock, r.market === 'US' ? 'USD' : 'TWD');
                         if (!map[s]) map[s] = [];
                         map[s].push(r);
                     });
@@ -3076,6 +4094,12 @@
                             roles[getRoleType(r.strategy)] = true;
                         });
                         const rawPL = tCurVal - tCost;
+                        let realizedPL = 0, unrealizedPL = 0;
+                        items.forEach(r => {
+                            const px2 = r.status === '飛行中' ? r.current_price : (r.sell_price || r.buy_price);
+                            const pl2 = (px2 - r.buy_price) * r.shares;
+                            if (r.status === '飛行中') unrealizedPL += pl2; else realizedPL += pl2;
+                        });
                         const totalPL = currentTab.value === 'US' ? Math.round(rawPL * 100) / 100 : Math.round(rawPL);
                         const cleanShares = Number(tShares.toFixed(8));
                         const pRole = ['打工型','上班族型','老闆型','成長型','自我判斷','退休型'].find(k => roles[k]) || '其他';
@@ -3088,7 +4112,7 @@
                             avgROI: tCost > 0 ? ((rawPL / tCost) * 100).toFixed(2) : '0.00',
                             earliestBuyDate, latestSellDate,
                             holdingDays: earliestBuyDate ? calculateHoldingDays(earliestBuyDate, activeCount === 0 ? latestSellDate : null) : 0,
-                            totalMarketValue: tMktVal, primaryRole: pRole,
+                            totalMarketValue: tMktVal, primaryRole: pRole, realizedPL, unrealizedPL,
                             displayCategory: `${pRole} ｜ ${totalPL >= 0 ? '獲利收線' : '虧損斷線'}`
                         };
                     });
@@ -3107,6 +4131,41 @@
                         ...r,
                         displayCategory: g.displayCategory
                     })));
+                });
+
+                // 超額汰弱排序：主動持股 > 5 檔時，依破線40/防守緩衝25/資金佔比20/動能15 評分（分高先汰）
+                const weakestTop3 = computed(() => {
+                    const groups = groupedRecords.value.filter(g => g.activeCount > 0);
+                    if (groups.length <= 5) return [];
+                    const totalVal = groups.reduce((s, g) => s + (g.totalMarketValue || 0), 0);
+                    const scored = groups.map(g => {
+                        const first = g.items.find(x => x.status === '飛行中') || g.items[0] || {};
+                        const price = g.latestCurrentPrice || first.current_price || 0;
+                        const reasons = [];
+                        let breakPts = 0;
+                        [['5D', first.ma5d], ['10D', first.ma10d], ['5W', first.ma5w]].forEach(([lbl, ma]) => {
+                            if (ma && price > 0 && price < ma) { breakPts++; reasons.push(`跌破 ${lbl}`); }
+                        });
+                        const breakScore = breakPts >= 2 ? 2 : breakPts;
+                        let bufferScore = 0;
+                        const def = g.avgDefensePrice || first.defense_price || 0;
+                        if (def > 0 && price > 0) {
+                            const bufPct = ((price - def) / price) * 100;
+                            if (bufPct < 3) { bufferScore = 2; reasons.push(`距防守價僅 ${bufPct.toFixed(1)}%`); }
+                            else if (bufPct <= 8) { bufferScore = 1; reasons.push(`距防守價 ${bufPct.toFixed(1)}%`); }
+                        }
+                        const sharePct = totalVal > 0 ? ((g.totalMarketValue || 0) / totalVal) * 100 : 0;
+                        let shareScore = 0;
+                        if (sharePct > 20) { shareScore = 2; reasons.push(`資金佔比 ${sharePct.toFixed(1)}%`); }
+                        else if (sharePct >= 15) { shareScore = 1; reasons.push(`資金佔比 ${sharePct.toFixed(1)}%`); }
+                        let momScore = 0;
+                        if (first.weekly_macd_rising === false || Number(first.weekly_macd_down_weeks || 0) >= 2) {
+                            momScore = 1; reasons.push('週 MACD 動能轉弱');
+                        }
+                        const score = (breakScore / 2) * 40 + (bufferScore / 2) * 25 + (shareScore / 2) * 20 + momScore * 15;
+                        return { stockName: g.stockName, score, reasons };
+                    });
+                    return scored.sort((a, b) => b.score - a.score).slice(0, 3);
                 });
 
                 const roleStats = computed(() => {
@@ -3265,7 +4324,7 @@
                 const autoSetLeverage = () => { exposureForm.value.leverage = exposureForm.value.type === '負債' ? 0 : (exposureForm.value.type === '槓桿ETF' ? 2 : 1); };
                 const addExposureRecord = () => {
                     saveHistory();
-                    const item = { id: Date.now().toString() + '_' + Math.random().toString(36).slice(2, 6), name: exposureForm.value.name, type: exposureForm.value.type, currency: exposureForm.value.currency, scope: exposureForm.value.scope || 'AUTO', leverage: exposureForm.value.type === '負債' ? 0 : exposureForm.value.leverage, notes: exposureForm.value.notes };
+                    const item = { id: Date.now().toString() + '_' + Math.random().toString(36).slice(2, 6), name: (exposureForm.value.name || '').trim(), broker: (exposureForm.value.broker || '').trim(), type: exposureForm.value.type, currency: exposureForm.value.currency, scope: exposureForm.value.scope || 'AUTO', leverage: exposureForm.value.type === '負債' ? 0 : exposureForm.value.leverage, notes: exposureForm.value.notes };
                     const isUnit = item.type.includes('ETF') || item.type.includes('基金');
                     if (isUnit) { item.shares = exposureForm.value.shares; item.price = exposureForm.value.price || 0; } else { item.amount = exposureForm.value.amount; }
                     exposureRecords.value.push(item);
@@ -3274,7 +4333,7 @@
                         const g4 = exposureGroups.value.find(g => g.id === 'grp_ibf_pimco_loan' || (g.name || '').includes('理財型房貸'));
                         if (g4 && !g4.itemIds.includes(item.id)) g4.itemIds.push(item.id);
                     }
-                    exposureForm.value = { name: '', type: '大盤ETF', currency: 'TWD', scope: 'AUTO', amount: null, shares: null, price: null, leverage: 1, notes: '' };
+                    exposureForm.value = { name: '', broker: '', type: '大盤ETF', currency: 'TWD', scope: 'AUTO', amount: null, shares: null, price: null, leverage: 1, notes: '' };
                     if (isUnit) setTimeout(() => refreshAllPrices(true), 250);
                 };
                 const deleteExposureRecord = (id) => { if (confirm('確定刪除？')) { saveHistory(); exposureRecords.value = exposureRecords.value.filter(r => r.id !== id); } };
@@ -3338,14 +4397,14 @@
                 const formatROI = (v) => v + '%';
                 const calculateROI = (r) => !r.buy_price ? '0.00' : ((((r.status === '飛行中' ? r.current_price : r.sell_price) - r.buy_price) / r.buy_price) * 100).toFixed(2);
                 const calculateEfficiency = (r) => { const roi = parseFloat(calculateROI(r)); const d = calculateHoldingDays(r.buy_date, r.sell_date); return d === 0 ? roi.toFixed(1) : ((roi / d) * 365).toFixed(1); };
-                const getWindClass = (w) => ({ '強風': 'bg-[#FDF4F3] text-[#C83E37] border-[#F2C9C6]', '亂流': 'bg-[#F4F1FA] text-[#5B3E96] border-[#DDD3F0]', '陣風': 'bg-[#EEF4FA] text-[#28598A] border-[#C9DCF0]', '無風': 'bg-[#F2EFE8] text-[#5B636E] border-[#DDD6C7]' }[w] || 'bg-[#F7F5F0] text-[#5B636E]');
+                const getWindClass = (w) => ({ '強風': 'bg-[#FDF4F3] text-[#8C2B23] border-[#F2C9C6]', '亂流': 'bg-[#F4F1FA] text-[#5B3E96] border-[#DDD3F0]', '陣風': 'bg-[#EEF4FA] text-[#28598A] border-[#C9DCF0]', '無風': 'bg-[#F2EFE8] text-[#5B636E] border-[#DDD6C7]' }[w] || 'bg-[#F7F5F0] text-[#5B636E]');
                 const getKiteStatus = (roiStr) => {
                     const roi = parseFloat(roiStr);
                     if (isNaN(roi)) return { text: '未知', color: '#8A919B' };
                     if (roi > 10) return { text: '放飛中', color: '#2B7A54' };
                     if (roi > 5) return { text: '快飛', color: '#1B2A4A' };
                     if (roi > -15) return { text: '建倉中', color: '#B89558' };
-                    if (roi > -30) return { text: '警戒', color: '#C83E37' };
+                    if (roi > -30) return { text: '警戒', color: '#8C2B23' };
                     return { text: '超跌', color: '#68707A' };
                 };
 
@@ -3470,7 +4529,7 @@
                 };
 
                 const getAdviceBadgeClass = (tag) => ({
-                    '停損撤退': 'bg-[#FDF4F3] text-[#C83E37] border border-[#F2C9C6]',
+                    '停損撤退': 'bg-[#FDF4F3] text-[#8C2B23] border border-[#F2C9C6]',
                     '破線警戒': 'bg-[#FEF6EC] text-[#B45309] border border-[#F5D0A9]',
                     '分批停利': 'bg-[#FCF9F2] text-[#9A7434] border border-[#E7D4B5]',
                     '拉回觀察': 'bg-[#F2F8F5] text-[#2B7A54] border border-[#C6E5D6]',
@@ -3782,6 +4841,25 @@
                     applyAppWindToCurrentTab();
                 });
 
+                // Exposure names may carry a broker suffix (e.g. 0050永豐 / 00631L永豐):
+                // extract the ticker code before quoting, never send the raw label.
+                const splitExposureBroker = () => {
+                    // 標的改成純代號、券商另欄：0050永豐 -> name 0050 + broker 永豐
+                    exposureRecords.value.forEach(e => {
+                        if (!e || e.broker || !e.name) return;
+                        const m = String(e.name).trim().match(/^(00\d{2,4}[A-Z]?|[1-9]\d{3})([^\dA-Za-z].*)$/);
+                        if (m) { e.name = m[1]; e.broker = m[2].trim(); }
+                    });
+                };
+                const extractExposureTicker = (name, currency) => {
+                    const s = String(name || '').trim().toUpperCase();
+                    if (currency === 'USD') {
+                        const m = s.match(/(?<![0-9A-Z])([A-Z]{1,5}(?:\.[A-Z])?)(?![0-9A-Z])/);
+                        return m ? m[1] : s;
+                    }
+                    const m = s.match(/(?<![0-9A-Z])(00\d{2,4}[A-Z]?|[1-9]\d{3})(?![0-9A-Z])/);
+                    return m ? m[1] : s;
+                };
                 const refreshAllPrices = async (silent = false) => {
                     if (isRefreshingPrices.value) return;
                     isRefreshingPrices.value = true;
@@ -3790,7 +4868,8 @@
                             fetchLiveWind();
                             const items = [];
                             records.value.forEach(r => { if (r.status === '飛行中' && r.stock) items.push({ market: r.market || 'TW', stock: r.stock.trim().toUpperCase() }); });
-                            exposureRecords.value.forEach(e => { if (e.type && (e.type.includes('ETF') || e.type.includes('基金')) && e.name) items.push({ market: e.currency === 'USD' ? 'US' : 'TW', stock: e.name.trim().toUpperCase() }); });
+                            splitExposureBroker();
+                            exposureRecords.value.forEach(e => { if (e.type && (e.type.includes('ETF') || e.type.includes('基金')) && e.name) items.push({ market: e.currency === 'USD' ? 'US' : 'TW', stock: extractExposureTicker(e.name, e.currency) }); });
                             const resp = await fetch(`${QUOTE_API_BASE}/api/quotes`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items, include_fx: true }) });
                             if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
                             const data = await resp.json();
@@ -3838,8 +4917,9 @@
                             });
                             exposureRecords.value.forEach(e => {
                                 if (!e.type || !(e.type.includes('ETF') || e.type.includes('基金')) || !e.name) return;
-                                const q = quotes[`${e.currency === 'USD' ? 'US' : 'TW'}:${e.name.trim().toUpperCase()}`];
-                                if (q && q.price) { e.price = q.price; cnt++; }
+                                const mkt = e.currency === 'USD' ? 'US' : 'TW';
+                                const q = quotes[`${mkt}:${extractExposureTicker(e.name, e.currency)}`] || quotes[`${mkt}:${e.name.trim().toUpperCase()}`];
+                                if (q && q.price) { e.price = q.price; e.price_asof = q.price_asof || ''; e.price_stale = Boolean(q.price_stale); cnt++; }
                             });
                             if (data.exchange_rate) exchangeRate.value = data.exchange_rate;
                             priceUpdatedAt.value = data.updated_at || new Date().toTimeString().slice(0, 8);
@@ -4030,7 +5110,7 @@
                 return {
                     kiteLogoUrl, todayDate, currentTab, currentWind, appWindInfo, filterStatus, isClosedDropdownOpen, expandedGroups, showAddForm, showRoleStats,
                     capital, exchangeRate, records, exposureRecords, exposureGroups, exposureGroupStats, visibleExposureGroupStats, exposureGroupModal, groupMaxCapitals, equityHistory,
-                    exposureScope, scopeSummaries, activeScopeSummary, activeScopeMeta, getExposureItemScope,
+                    exposureScope, scopeSummaries, activeScopeSummary, activeScopeMeta, getExposureItemScope, donutMode, donutIncludeCash, donutDrillCategory, showStressTest, exposureDonutData, etfRebalance, stressTestRows,
                     openExposureGroupModal, saveExposureGroup, deleteExposureGroup, resetDefaultExposureGroups,
                     windOptions, windGuidance, curr, totalActiveCost, totalCurrentValue, totalUnrealizedPL, totalROI, totalRealizedPL,
                     availableCash, totalPortfolioValue, capitalUsagePct, pyramidPlanSummary, kiteTWNetWorth, kiteUSNetWorth,
@@ -4040,14 +5120,14 @@
                     form, settleModal, editModal, editGroupModal, syncModal, fbSettings, isMasked, historyStack, undo,
                     exposureForm, exposureFilter, editExposureModal, filteredExposureRecords, autoSetLeverage, addExposureRecord, deleteExposureRecord,
                     openEditExposureModal, saveExposureEdit, getExposureItemExposure, onDragStartExposure, onDropExposure,
-                    groupedRecords, filteredRecordsForMobile, roleStats, hasRetireRole, suggestedPercent, remainingCapital, maxSettleShares, settlePrediction,
+                    groupedRecords, filteredRecordsForMobile, weakestTop3, defenseHint, screenshotPreview, screenshotText, screenshotMsg, screenshotOk, ocrLowFields, onScreenshotFile, onScreenshotPaste, parseScreenshotText, clearScreenshot, roleStats, hasRetireRole, suggestedPercent, remainingCapital, maxSettleShares, settlePrediction,
                     getRoleType, autoCalculateDefense, calculateHoldingDays, toggleGroup, selectClosedFilter, closeDropdowns,
                     syncPrice, syncGlobalPrice, addRecord, openEditModal, saveEdit, openEditGroupModal, saveGroupEdit, deleteRecord, deleteGroup,
                     openSettleModal, closeSettleModal, executeSettlement, calculatePL, calculateROI, calculateEfficiency,
                     toggleMask, formatNumber, formatShares, formatUnitPrice, formatROI, getWindClass, getKiteStatus,
                     exportBackupJson, handleJsonFileUpload, executeImport, copyOldMigrationScript, openSyncModal, saveFbSettings, firebaseSyncAction, reloadFromLocalServer, saveData,
                     localServerStatus, cloudSyncStatus, storageBadgeText, editingCapital, isRefreshingPrices, autoRefreshEnabled, priceUpdatedAt, priceStatusMessage, refreshAllPrices, toggleAutoRefresh,
-                    isLocalEnv, aiFundState, aiFundMarket, aiFundView, aiFundLoading, aiFundRunning, aiFundStatusMsg, aiFundGroupCards, aiFundPositions, aiFundReports, aiFundTrades, loadAIFundState, runAIFundNow, toggleAIReport, isAIReportExpanded,
+                    isLocalEnv, aiFundState, aiFundMarket, aiFundView, aiFundLoading, aiFundRunning, aiFundStatusMsg, aiFundGroupCards, aiFundPositions, aiFundReports, aiFundTrades, aiFundStats, aiFundTradesGrouped, isTradeNodeExpanded, toggleTradeNode, setAllTradeNodes, aiPersonaLabel, aiSourceLabel, windRegimeLabel, showStrategyChangelog, strategyChangelogText, toggleStrategyChangelog, igPreview, prepareIGExport, igSwitchSet, copyIGText, downloadIGImages, loadAIFundState, runAIFundNow, toggleAIReport, isAIReportExpanded,
                     getRecordAdvice, getGroupAdvice, getAdviceBadgeClass
                 };
             }
