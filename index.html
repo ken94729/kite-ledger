@@ -39,6 +39,7 @@
             letter-spacing: 0.015em;
         }
         .font-serif-jp { font-family: 'Noto Serif TC', serif; }
+        .num-fit { white-space: nowrap; letter-spacing: -0.02em; }
         .font-num {
             font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
             font-variant-numeric: tabular-nums;
@@ -109,7 +110,13 @@
             padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
         }
             @media (max-width: 640px) {
-            .font-num { overflow-wrap: anywhere; }
+            /* 數字一律不從中間斷行；大數字隨螢幕寬度縮放，表格改左右滑動 */
+            .font-num { overflow-wrap: normal; }
+            .grid-cols-3.font-num.text-xs { font-size: clamp(0.55rem, 2.85vw, 0.75rem); letter-spacing: -0.03em; }
+            .font-num .num-fit { font-size: clamp(0.62rem, 3.15vw, 0.875rem); }
+            .font-num.num-fit { font-size: clamp(0.6rem, 3vw, 1rem); }
+            .font-num td, .font-num th, td.font-num { white-space: nowrap; }
+            .font-num.text-xl { font-size: clamp(0.7rem, 3.75vw, 1.05rem); line-height: 1.45; letter-spacing: -0.02em; white-space: nowrap; }
             .washi-card .text-2xl, .washi-card .text-3xl { font-size: 1.05rem; line-height: 1.35; }
         }
     </style>
@@ -292,457 +299,793 @@
             </div>
         </header>
 
-        <main class="max-w-7xl mx-auto px-4 sm:px-6 mt-6 space-y-6 overflow-x-hidden">
+        <main class="max-w-7xl mx-auto px-4 sm:px-6 mt-6 overflow-x-hidden">
 
             <!-- ========================================================= -->
-            <!-- 分頁：大盤風度（櫃買指數官方日線 + APP 掃描風度並排對照） -->
+            <!-- 分頁：大盤風度（台美股切換・第一屏主卡與原則・核對細節收合） -->
             <!-- ========================================================= -->
-            <div v-show="currentTab === 'WIND'" class="space-y-6">
-                <section class="washi-card p-5 sm:p-6 space-y-4">
-                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[#EAE5DA]">
-                        <div>
-                            <div class="flex items-center gap-2.5 flex-wrap">
-                                <h2 class="font-serif-jp text-lg sm:text-xl font-bold text-[#1B2A4A] tracking-wide">大盤風度儀表板</h2>
-                                <span class="jp-stamp text-[11px] font-bold px-2 py-0.5 text-[#1B2A4A]">盤後資料</span>
-                                <span v-if="windReport && windReport.date" class="font-num text-xs px-2.5 py-0.5 rounded-full bg-[#FAF8F4] text-[#5B636E] border border-[#E6E1D6]">
-                                    資料日期：{{ windReport.date }}
+            <div v-show="currentTab === 'WIND'" class="space-y-4 sm:space-y-6">
+                <!-- 1. 台股／美股切換列 -->
+                <div class="flex items-center justify-between gap-2 flex-nowrap">
+                    <div class="inline-flex bg-[#EFECE4] p-1 rounded-xl border border-[#E6E1D6] text-xs sm:text-sm shrink-0">
+                        <button @click="setWindMarket('tw')"
+                                :class="windMarket === 'tw' ? 'bg-[#1B2A4A] text-white font-bold shadow-sm' : 'text-[#5B636E] hover:text-[#1B2A4A]'"
+                                class="px-4 py-2 rounded-lg cursor-pointer transition-all whitespace-nowrap">
+                            台股
+                        </button>
+                        <button @click="setWindMarket('us')"
+                                :class="windMarket === 'us' ? 'bg-[#1B2A4A] text-white font-bold shadow-sm' : 'text-[#5B636E] hover:text-[#1B2A4A]'"
+                                class="px-4 py-2 rounded-lg cursor-pointer transition-all whitespace-nowrap">
+                            美股
+                        </button>
+                    </div>
+                    <button @click="fetchWindDashboard(true)" :disabled="windLoading"
+                            class="px-3 py-2 rounded-lg bg-[#FAF8F4] hover:bg-[#EFECE4] text-[#1B2A4A] border border-[#DDD6C7] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+                        <svg class="jp-ico jp-ico-sm" :class="windLoading ? 'animate-spin' : ''"><use href="#ico-refresh"></use></svg>
+                        <span>{{ windLoading ? '載入中…' : '重新載入' }}</span>
+                    </button>
+                </div>
+
+                <!-- 2. 主卡：APP 循環、當日風度、水位上限（不是目標）、資料時間／過期／休市 -->
+                <section class="washi-card p-4 sm:p-6 space-y-4">
+                    <!-- 完全沒資料 -->
+                    <div v-if="!windMainCard.hasAnyData && !windLoading" class="py-10 text-center space-y-2">
+                        <div class="font-serif-jp text-lg font-bold text-[#1B2A4A]">尚無{{ windMarket === 'tw' ? '台股' : '美股' }}風度資料</div>
+                        <p class="text-xs text-[#68707A] max-w-md mx-auto leading-relaxed">
+                            {{ windMainCard.emptyReason }}
+                        </p>
+                    </div>
+
+                    <template v-else-if="windMainCard.hasAnyData">
+                        <!-- 頂部狀態列：市場基準 + 來源標示 + 休市／過期標記 -->
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-bold text-[#1B2A4A]">
+                                    {{ windMarket === 'tw' ? '台股風度（櫃買）' : '美股風度（費半）' }}
+                                </span>
+                                <span v-if="!windMainCard.isProgramFallback"
+                                      class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#EEF3FA] text-[#1B2A4A] border border-[#BAC8E0] whitespace-nowrap">
+                                    APP 實測
+                                </span>
+                                <span v-else
+                                      class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#FEF9C3] text-[#713F12] border border-[#EAB308] whitespace-nowrap">
+                                    程式計算（尚無 APP 資料）
                                 </span>
                             </div>
-                            <p class="text-xs text-[#68707A] mt-1">依據課程風度定義計算櫃買指數 20MA、乖離率與日 MACD OSC 方向，並與 APP 掃描風度並排檢核</p>
+                            <span v-if="windMainCard.freshness.state === 'stale'"
+                                  class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#FDF4F3] text-[#8C2B23] border border-[#E8B4B0] whitespace-nowrap">
+                                <svg class="jp-ico jp-ico-sm"><use href="#ico-alert"></use></svg>
+                                <span>資料已過期</span>
+                            </span>
+                            <span v-else-if="windMainCard.freshness.state === 'closed'"
+                                  class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#FAF8F4] text-[#5B636E] border border-[#E6E1D6] whitespace-nowrap">
+                                {{ windMainCard.freshness.badge }}
+                            </span>
+                            <span v-else-if="windMainCard.freshness.formattedTime"
+                                  class="font-num text-[11px] px-2.5 py-0.5 rounded-full bg-[#F2F8F5] text-[#2B7A54] border border-[#BFE2D1] whitespace-nowrap">
+                                掃描 {{ windMainCard.freshness.formattedTime }}
+                            </span>
                         </div>
-                        <div class="flex items-center gap-2 text-xs">
-                            <button @click="fetchWindDashboard(true)" :disabled="windLoading"
-                                    class="px-3 py-2 rounded-lg bg-[#FAF8F4] hover:bg-[#EFECE4] text-[#1B2A4A] border border-[#DDD6C7] font-bold cursor-pointer inline-flex items-center gap-1.5">
-                                <svg class="jp-ico jp-ico-sm" :class="windLoading ? 'animate-spin' : ''"><use href="#ico-refresh"></use></svg>
-                                <span>{{ windLoading ? '載入中…' : '重新載入' }}</span>
-                            </button>
-                        </div>
-                    </div>
 
-                    <!-- 無資料狀態 -->
-                    <div v-if="!windReport && !windLoading" class="py-12 text-center space-y-2">
-                        <div class="font-serif-jp text-xl font-bold text-[#1B2A4A]">尚無資料</div>
-                        <p class="text-xs text-[#68707A]">尚未找到風度報表（data/wind_YYYYMMDD.json），請執行風度計算後再點擊重新載入。</p>
-                    </div>
-
-                    <!-- 風度主視覺與指標 -->
-                    <template v-else-if="windReport">
-                        <!-- 大標籤 + 水位上限 -->
-                        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 sm:p-5 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6]">
-                            <div class="flex items-center gap-4 flex-wrap">
-                                <div :class="getWindBannerClass(windCourseShortLabel)"
-                                     class="px-5 py-3 rounded-xl border-2 shadow-sm text-center min-w-[120px]">
-                                    <div class="text-[11px] font-bold tracking-widest opacity-80">循環</div>
-                                    <div class="font-serif-jp text-2xl sm:text-3xl font-black tracking-wider mt-0.5">{{ windCourseShortLabel || windReport.label }}</div>
+                        <!-- 主視覺：大字循環 + 當日風度 + 水位上限（不是目標） -->
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-stretch">
+                            <!-- 大字 APP 循環 -->
+                            <div :class="getWindBannerClass(windMainCard.cycleShort)"
+                                 class="sm:col-span-2 p-4 sm:p-5 rounded-xl border-2 flex flex-col justify-between gap-2 min-w-0">
+                                <div class="flex items-center justify-between gap-2 flex-wrap">
+                                    <span class="text-[11px] font-bold tracking-widest opacity-80">
+                                        {{ windMainCard.isProgramFallback ? '程式計算循環' : 'APP 循環' }}（{{ windMainCard.primaryIndexLabel }}）
+                                    </span>
+                                    <span v-if="windMainCard.dailyWind"
+                                          class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-white/80 text-[#1B2A4A] border border-current/20 whitespace-nowrap">
+                                        當日風度：{{ windMainCard.dailyWind }}<span v-if="windMainCard.dailyWindSource === '程式計算'" class="opacity-75">（程式計算）</span>
+                                    </span>
+                                    <span v-else class="text-[11px] opacity-75">當日風度：無讀數</span>
                                 </div>
+                                <div class="font-serif-jp text-[1.75rem] sm:text-4xl font-black tracking-wider leading-tight">
+                                    {{ windMainCard.displayCycle || '未知' }}
+                                </div>
+                                <div class="text-xs opacity-85 flex items-center gap-2 flex-wrap">
+                                    <span class="font-num whitespace-nowrap">資料時間：{{ windMainCard.dataTimeText }}</span>
+                                    <span v-if="windMainCard.freshness.state === 'stale'" class="font-bold underline">（盤中逾 60 分鐘未更新，保留前次數字）</span>
+                                </div>
+                            </div>
+
+                            <!-- 水位上限（不是目標） -->
+                            <div class="p-4 sm:p-5 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] flex flex-col justify-between gap-1.5 min-w-0">
+                                <div class="text-xs font-bold text-[#5B636E]">水位上限（不是目標）</div>
                                 <div class="space-y-1">
-                                    <div class="flex items-center gap-2 flex-wrap">
-                                        <span class="font-serif-jp text-base sm:text-lg font-bold text-[#1B2A4A]">{{ windReport.label }}</span>
-                                        <span v-if="windReport.daily_wind"
-                                              class="text-xs px-2 py-0.5 rounded bg-[#EFECE4] text-[#5B636E] font-medium">
-                                            日風度：{{ windReport.daily_wind }}
+                                    <div class="flex items-baseline gap-2 flex-wrap">
+                                        <span class="text-xs font-bold text-[#5B636E] whitespace-nowrap">目前採用</span>
+                                        <span class="font-num text-[1.75rem] sm:text-4xl font-bold text-[#1B2A4A] whitespace-nowrap">
+                                            {{ windMainCard.exposureCap != null ? (windMainCard.exposureCap + '%') : '-' }}
                                         </span>
                                     </div>
-                                    <div class="text-xs text-[#68707A]">
-                                        來源：櫃買中心官方日線（TPEx）｜循環交界門檻 ±{{ windReport.boundary_bias_pct ?? 2 }}%
+                                    <div v-if="windMainCard.cycleExposureCap != null && windMainCard.cycleExposureCap !== windMainCard.exposureCap"
+                                         class="font-num text-xs text-[#68707A] whitespace-nowrap">
+                                        新算法 {{ windMainCard.cycleExposureCap }}%（未採用）
                                     </div>
                                 </div>
-                            </div>
-                            <div class="flex items-center gap-3 md:text-right bg-white px-4 py-3 rounded-xl border border-[#E6E1D6] shrink-0">
-                                <div>
-                                    <div class="text-[11px] font-bold text-[#68707A] tracking-wider">建議水位上限（現行）</div>
-                                    <div class="font-num text-2xl sm:text-3xl font-bold text-[#1B2A4A]">{{ windReport.max_exposure_pct }}%</div>
-                                </div>
-                                <div v-if="windReport.cycle_exposure_pct != null" class="border-l border-[#E6E1D6] pl-3">
-                                    <div class="text-[11px] font-bold text-[#8A919B] tracking-wider">新算法（對照中，未採用）</div>
-                                    <div class="font-num text-xl sm:text-2xl font-bold text-[#8A919B]">{{ windReport.cycle_exposure_pct }}%</div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- 關鍵數值卡片 -->
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            <div class="p-3.5 sm:p-4 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6]">
-                                <div class="text-[11px] font-bold text-[#68707A]">櫃買指數</div>
-                                <div class="font-num text-xl sm:text-2xl font-bold text-[#1B2A4A] mt-1">{{ formatFixed(windReport.index, 2) }}</div>
-                                <div class="text-[11px] text-[#68707A] mt-0.5">{{ windReport.index >= windReport.ma20 ? '站上 20MA' : '跌破 20MA' }}</div>
-                            </div>
-                            <div class="p-3.5 sm:p-4 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6]">
-                                <div class="text-[11px] font-bold text-[#68707A]">20MA（月線）</div>
-                                <div class="font-num text-xl sm:text-2xl font-bold text-[#B89558] mt-1">{{ formatFixed(windReport.ma20, 2) }}</div>
-                                <div class="text-[11px] text-[#68707A] mt-0.5">20 日移動平均</div>
-                            </div>
-                            <div class="p-3.5 sm:p-4 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6]">
-                                <div class="text-[11px] font-bold text-[#68707A]">20MA 乖離率</div>
-                                <div class="font-num text-xl sm:text-2xl font-bold mt-1"
-                                     :class="windReport.bias_20ma_pct > 0 ? 'tw-profit-text' : (windReport.bias_20ma_pct < 0 ? 'tw-loss-text' : 'text-[#1B2A4A]')">
-                                    {{ formatSignedPct(windReport.bias_20ma_pct, 2) }}
-                                </div>
-                                <div class="text-[11px] text-[#68707A] mt-0.5">|乖離| &lt; {{ windReport.boundary_bias_pct ?? 2 }}% 為循環交界</div>
-                            </div>
-                            <div class="p-3.5 sm:p-4 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6]">
-                                <div class="text-[11px] font-bold text-[#68707A]">日 MACD OSC 方向</div>
-                                <div class="font-serif-jp text-xl sm:text-2xl font-bold mt-1"
-                                     :class="windReport.osc_direction === '上升' ? 'tw-profit-text' : 'tw-loss-text'">
-                                    {{ windReport.osc_direction === '上升' ? '▲ 上升' : '▼ 下降' }}
-                                </div>
-                                <div class="font-num text-[11px] text-[#68707A] mt-0.5">
-                                    OSC {{ formatSigned(windReport.macd_osc, 4) }}（前 {{ formatSigned(windReport.prev_macd_osc, 4) }}）
+                                <div class="space-y-0.5 text-[11px] text-[#68707A]">
+                                    <div v-if="windMainCard.exposureBasisLabel"
+                                         :class="windMainCard.exposureBasisDiffers ? 'text-[#9A7434] font-bold' : ''"
+                                         class="font-num">
+                                        依程式{{ windMainCard.exposureBasisDateShort ? (' ' + windMainCard.exposureBasisDateShort + ' ') : '' }}收盤判定：{{ windMainCard.exposureBasisLabel }}
+                                    </div>
+                                    <div>上限不等於要買滿</div>
                                 </div>
                             </div>
                         </div>
                     </template>
                 </section>
 
-                <!-- APP 掃描風度 vs 課程計算風度並排（不一致黃底標示，不自動選取） -->
-                <section v-if="windReport"
-                         :class="windMismatch ? 'bg-[#FEF9C3] border-[#EAB308] border-2' : 'washi-card'"
-                         class="rounded-[14px] p-5 sm:p-6 space-y-4 transition-colors">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <h3 class="font-serif-jp text-base sm:text-lg font-bold text-[#1B2A4A]">APP 循環 vs 程式計算循環</h3>
-                        <span v-if="windMismatch"
-                              class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#FDE047] text-[#713F12] border border-[#CA8A04]">
-                            <svg class="jp-ico jp-ico-sm"><use href="#ico-alert"></use></svg>
-                            <span>兩者不一致，請人工判讀（不自動擇一）</span>
-                        </span>
-                        <span v-else-if="windAppShortLabel"
-                              class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#F2F8F5] text-[#2B7A54] border border-[#BFE2D1]">
-                            <span>兩者一致</span>
+                <!-- 3. 這種風的原則（打工、上班、老闆、成長各一行，附出處，固定免責） -->
+                <section v-if="windMainCard.hasAnyData" class="washi-card p-4 sm:p-6 space-y-3">
+                    <div class="flex items-center justify-between gap-2 flex-wrap pb-2 border-b border-[#EAE5DA]">
+                        <h3 class="font-serif-jp text-base sm:text-lg font-bold text-[#1B2A4A]">這種風的原則</h3>
+                        <span :class="getWindBannerClass(windMainCard.cycleShort)"
+                              class="text-xs font-bold px-2.5 py-0.5 rounded-full border whitespace-nowrap">
+                            {{ windMainCard.displayCycle || '未知' }}
                         </span>
                     </div>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div :class="windMismatch ? 'bg-[#FEFCE8] border-[#EAB308]' : 'bg-[#FAF8F4] border-[#E6E1D6]'"
-                             class="p-4 rounded-xl border space-y-2">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-[#5B636E]">APP 掃描風度</span>
-                                <span class="text-[11px] text-[#68707A]">APP 實測</span>
-                            </div>
-                            <div v-if="windAppShortLabel" class="flex items-baseline gap-2.5 flex-wrap">
-                                <span class="font-serif-jp text-2xl font-black text-[#1B2A4A]">{{ windAppShortLabel }}</span>
-                                <span v-if="windAppSummary" class="text-xs text-[#5B636E]">{{ windAppSummary }}</span>
-                            </div>
-                            <div v-else class="text-sm font-bold text-[#8A919B] py-1">尚無資料</div>
-                        </div>
-
-                        <div :class="windMismatch ? 'bg-[#FEFCE8] border-[#EAB308]' : 'bg-[#FAF8F4] border-[#E6E1D6]'"
-                             class="p-4 rounded-xl border space-y-2">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-[#5B636E]">程式計算循環</span>
-                                <span class="text-[11px] text-[#68707A]">櫃買 20MA 乖離 ±2%</span>
-                            </div>
-                            <div class="flex items-baseline gap-2.5 flex-wrap">
-                                <span class="font-serif-jp text-2xl font-black text-[#1B2A4A]">{{ windCourseShortLabel || windReport.label }}</span>
-                                <span class="text-xs text-[#5B636E]">{{ windReport.label }}（{{ windReport.date }} 收盤）</span>
+                    <div class="divide-y divide-[#EFECE4]">
+                        <div v-for="row in windPrincipleRows" :key="row.role"
+                             class="py-2.5 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3">
+                            <span class="inline-block w-14 shrink-0 text-xs font-bold text-[#1B2A4A] bg-[#FAF8F4] border border-[#E6E1D6] rounded px-2 py-0.5 text-center">
+                                {{ row.role }}
+                            </span>
+                            <div class="min-w-0 flex-1 space-y-0.5">
+                                <div class="text-sm text-[#1E242B] leading-snug break-words">{{ row.text }}</div>
+                                <div v-if="row.source" class="text-[11px] text-[#8A919B] break-words">出處：{{ row.source }}</div>
                             </div>
                         </div>
+                    </div>
+                    <div class="pt-2 border-t border-[#EAE5DA] text-xs font-bold text-[#5B636E]">
+                        這是原則，不是對你持股的指令
                     </div>
                 </section>
 
-                <!-- 當日盤中風度變化時間軸（APP vs 免費兩條） -->
-                <section class="washi-card p-5 sm:p-6 space-y-4">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EAE5DA]">
-                        <div>
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <h3 class="font-serif-jp text-base sm:text-lg font-bold text-[#1B2A4A]">當日盤中風度變化時間軸</h3>
-                                <span v-if="windIntraday && windIntraday.date" class="font-num text-xs px-2 py-0.5 rounded-full bg-[#FAF8F4] text-[#5B636E] border border-[#E6E1D6]">
-                                    {{ windIntraday.date }}
-                                </span>
-                                <span v-if="windIntraday && windIntraday.updated_at" class="font-num text-[11px] text-[#8A919B]">
-                                    更新 {{ String(windIntraday.updated_at).slice(11, 16) }}
-                                </span>
+                <!-- 4. 核對細節（預設收合；展開時才繪製 60 日圖表避免寬度為 0） -->
+                <section class="washi-card overflow-hidden">
+                    <button @click="toggleWindDetails"
+                            class="w-full px-4 sm:px-6 py-4 flex items-center justify-between gap-3 text-left bg-[#FAF8F4] hover:bg-[#EFECE4] transition-colors cursor-pointer">
+                        <div class="min-w-0">
+                            <div class="font-serif-jp text-sm sm:text-base font-bold text-[#1B2A4A]">核對細節</div>
+                            <div class="text-[11px] text-[#68707A] mt-0.5">
+                                APP 對程式、新舊算法、時間軸、每日差異表、60 日走勢、{{ windMarket === 'tw' ? '加權指數' : '納斯達克、恐懼貪婪' }}
                             </div>
-                            <p class="text-xs text-[#68707A] mt-0.5">每次盤中掃描或即時計算風度發生變化時自動記錄（APP 掃描 vs 免費計算並排對照）</p>
                         </div>
-                        <div class="flex items-center gap-1.5 text-xs">
-                            <button @click="windIntradayMarket = 'tw'"
-                                    :class="windIntradayMarket === 'tw' ? 'bg-[#1B2A4A] text-white border-[#1B2A4A]' : 'bg-[#FAF8F4] text-[#5B636E] border-[#DDD6C7] hover:bg-[#EFECE4]'"
-                                    class="px-3 py-1.5 rounded-lg border font-bold cursor-pointer transition-colors">
-                                台股 TW
-                                <span class="font-num ml-1 opacity-80">({{ windIntradayTwCount }})</span>
-                            </button>
-                            <button @click="windIntradayMarket = 'us'"
-                                    :class="windIntradayMarket === 'us' ? 'bg-[#1B2A4A] text-white border-[#1B2A4A]' : 'bg-[#FAF8F4] text-[#5B636E] border-[#DDD6C7] hover:bg-[#EFECE4]'"
-                                    class="px-3 py-1.5 rounded-lg border font-bold cursor-pointer transition-colors">
-                                美股 US
-                                <span class="font-num ml-1 opacity-80">({{ windIntradayUsCount }})</span>
-                            </button>
-                        </div>
-                    </div>
+                        <span class="text-xs font-bold text-[#1B2A4A] shrink-0 whitespace-nowrap">
+                            {{ showWindDetails ? '收合 ▲' : '展開 ▼' }}
+                        </span>
+                    </button>
 
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <!-- APP 掃描時間軸 -->
-                        <div class="p-4 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] space-y-3">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-[#1B2A4A]">APP 掃描風度時間軸</span>
-                                <span class="font-num text-[11px] text-[#68707A]">{{ windIntradayAppEvents.length }} 筆變化</span>
+                    <div v-if="showWindDetails" class="p-4 sm:p-6 space-y-5 border-t border-[#EAE5DA]">
+                        <!-- 4a. APP 對程式並排（不一致黃底標示，不自動選取） -->
+                        <div :class="windMismatch ? 'bg-[#FEF9C3] border-[#EAB308] border-2' : 'bg-[#FAF8F4] border border-[#E6E1D6]'"
+                             class="rounded-xl p-4 space-y-3 transition-colors">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <h4 class="font-serif-jp text-sm sm:text-base font-bold text-[#1B2A4A]">
+                                    APP 循環 vs 程式計算循環（{{ windMarket === 'tw' ? '台股櫃買' : '美股費半' }}）
+                                </h4>
+                                <span v-if="windMismatch"
+                                      class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#FDE047] text-[#713F12] border border-[#CA8A04]">
+                                    <svg class="jp-ico jp-ico-sm"><use href="#ico-alert"></use></svg>
+                                    <span>兩者不一致，請人工判讀（不自動擇一）</span>
+                                </span>
+                                <span v-else-if="windAppShortLabel && windCourseShortLabel"
+                                      class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-[#F2F8F5] text-[#2B7A54] border border-[#BFE2D1]">
+                                    <span>兩者一致</span>
+                                </span>
                             </div>
-                            <div v-if="!windIntradayAppEvents.length" class="py-6 text-center text-xs text-[#8A919B]">
-                                當日尚無 APP 盤中風度變化紀錄
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <div :class="windMismatch ? 'bg-[#FEFCE8] border-[#EAB308]' : 'bg-white border-[#E6E1D6]'"
+                                     class="p-3.5 rounded-xl border space-y-1.5">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-xs font-bold text-[#5B636E]">APP 掃描風度</span>
+                                        <span class="text-[11px] text-[#68707A]">APP 實測</span>
+                                    </div>
+                                    <div v-if="windAppShortLabel" class="flex items-baseline gap-2 flex-wrap">
+                                        <span class="font-serif-jp text-xl font-black text-[#1B2A4A]">{{ windAppShortLabel }}</span>
+                                        <span v-if="windAppSummary" class="text-xs text-[#5B636E] break-words">{{ windAppSummary }}</span>
+                                    </div>
+                                    <div v-else class="text-xs font-bold text-[#8A919B] py-1">尚無資料</div>
+                                </div>
+                                <div :class="windMismatch ? 'bg-[#FEFCE8] border-[#EAB308]' : 'bg-white border-[#E6E1D6]'"
+                                     class="p-3.5 rounded-xl border space-y-1.5">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-xs font-bold text-[#5B636E]">程式計算循環</span>
+                                        <span class="text-[11px] text-[#68707A]">{{ windMarket === 'tw' ? '櫃買' : '費半' }} 20MA 乖離 ±{{ activeWindReport?.boundary_bias_pct ?? 2 }}%</span>
+                                    </div>
+                                    <div v-if="activeWindReport" class="flex items-baseline gap-2 flex-wrap">
+                                        <span class="font-serif-jp text-xl font-black text-[#1B2A4A]">{{ windCourseShortLabel || activeWindReport.label }}</span>
+                                        <span class="text-xs text-[#5B636E]">{{ activeWindReport.label }}（{{ activeWindReport.date }} 收盤）</span>
+                                    </div>
+                                    <div v-else class="text-xs font-bold text-[#8A919B] py-1">尚無報表資料</div>
+                                </div>
                             </div>
-                            <ol v-else class="relative border-l-2 border-[#DDD6C7] ml-2 space-y-3">
-                                <li v-for="(ev, idx) in windIntradayAppEvents" :key="'app-' + idx" class="ml-4 relative">
-                                    <span class="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#1B2A4A] border-2 border-[#FAF8F4]"></span>
+                        </div>
+
+                        <!-- 4b. 新舊算法與關鍵數值 + 加權／納斯達克／恐懼貪婪 -->
+                        <div class="space-y-3">
+                            <h4 class="font-serif-jp text-sm sm:text-base font-bold text-[#1B2A4A]">新舊算法與關鍵指標</h4>
+                            <div v-if="activeWindReport" class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                <div class="p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] min-w-0">
+                                    <div class="text-[11px] font-bold text-[#68707A]">{{ windMarket === 'tw' ? '櫃買指數' : '費半指數 (^SOX)' }}</div>
+                                    <div class="font-num text-xl font-bold text-[#1B2A4A] mt-1 whitespace-nowrap">{{ formatFixed(activeWindReport.index, 2) }}</div>
+                                    <div class="text-[11px] text-[#68707A] mt-0.5">{{ activeWindReport.index >= activeWindReport.ma20 ? '站上 20MA' : '跌破 20MA' }}</div>
+                                </div>
+                                <div class="p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] min-w-0">
+                                    <div class="text-[11px] font-bold text-[#68707A]">20MA（月線）</div>
+                                    <div class="font-num text-xl font-bold text-[#B89558] mt-1 whitespace-nowrap">{{ formatFixed(activeWindReport.ma20, 2) }}</div>
+                                    <div class="text-[11px] text-[#68707A] mt-0.5">20 日移動平均</div>
+                                </div>
+                                <div class="p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] min-w-0">
+                                    <div class="text-[11px] font-bold text-[#68707A]">20MA 乖離率</div>
+                                    <div class="font-num text-xl font-bold mt-1 whitespace-nowrap"
+                                         :class="activeWindReport.bias_20ma_pct > 0 ? 'tw-profit-text' : (activeWindReport.bias_20ma_pct < 0 ? 'tw-loss-text' : 'text-[#1B2A4A]')">
+                                        {{ formatSignedPct(activeWindReport.bias_20ma_pct, 2) }}
+                                    </div>
+                                    <div class="text-[11px] text-[#68707A] mt-0.5">|乖離| &lt; {{ activeWindReport.boundary_bias_pct ?? 2 }}% 為循環交界</div>
+                                </div>
+                                <div class="p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] min-w-0">
+                                    <div class="text-[11px] font-bold text-[#68707A]">日 MACD OSC 方向</div>
+                                    <div class="font-serif-jp text-lg font-bold mt-1 whitespace-nowrap"
+                                         :class="activeWindReport.osc_direction === '上升' ? 'tw-profit-text' : 'tw-loss-text'">
+                                        {{ activeWindReport.osc_direction === '上升' ? '▲ 上升' : '▼ 下降' }}
+                                    </div>
+                                    <div class="font-num text-[11px] text-[#68707A] mt-0.5 whitespace-nowrap">
+                                        OSC {{ formatSigned(activeWindReport.macd_osc, 2) }}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 新舊算法水位 + 加權／納斯達克 + 恐懼貪婪 -->
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div class="p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] space-y-1">
+                                    <div class="text-[11px] font-bold text-[#68707A]">新舊算法對照</div>
+                                    <div class="font-num text-sm font-bold text-[#1B2A4A] whitespace-nowrap">
+                                        現行上限 {{ windMainCard.exposureCap ?? '-' }}% ／ 新算法 {{ windMainCard.cycleExposureCap ?? '-' }}%
+                                    </div>
+                                    <div class="text-[11px] text-[#68707A]">
+                                        舊程式標籤：{{ activeWindReport?.legacy_label || windCompareRows[0]?.legacy_label || '-' }}
+                                    </div>
+                                </div>
+                                <div class="p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] space-y-1">
+                                    <div class="text-[11px] font-bold text-[#68707A]">
+                                        {{ windMarket === 'tw' ? '加權指數（APP 副指針）' : '納斯達克（APP 副指針）' }}
+                                    </div>
+                                    <div class="font-serif-jp text-base font-bold text-[#1B2A4A]">
+                                        {{ windMainCard.secondaryCycle || '尚無資料' }}
+                                    </div>
+                                    <div class="text-[11px] text-[#68707A]">
+                                        {{ windMarket === 'tw' ? '大盤權值體感對照' : '科技指數輔助對照' }}
+                                    </div>
+                                </div>
+                                <div class="p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] space-y-1">
+                                    <div class="text-[11px] font-bold text-[#68707A]">恐懼貪婪指數（美股）</div>
+                                    <div class="font-num text-base font-bold text-[#1B2A4A]">
+                                        {{ windMainCard.fearGreedText || '尚無資料' }}
+                                    </div>
+                                    <div class="text-[11px] text-[#68707A]">
+                                        {{ windMarket === 'tw' ? '美股情緒指標參考' : 'APP 恐懼貪婪分頁讀數' }}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 4c. 當日盤中風度變化時間軸（APP vs 免費兩條） -->
+                        <div class="space-y-3 pt-2 border-t border-[#EAE5DA]">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <div>
                                     <div class="flex items-center gap-2 flex-wrap">
-                                        <span class="font-num text-xs font-bold text-[#5B636E]">{{ String(ev.time || ev.timestamp || '').slice(0, 5) }}</span>
-                                        <span :class="getWindBannerClass(normalizeWindShortLabel(ev.label || ev.regime))"
-                                              class="text-xs font-bold px-2 py-0.5 rounded border">
-                                            {{ ev.label || ev.regime }}
+                                        <h4 class="font-serif-jp text-sm sm:text-base font-bold text-[#1B2A4A]">當日盤中風度變化時間軸</h4>
+                                        <span v-if="windIntraday && windIntraday.date" class="font-num text-xs px-2 py-0.5 rounded-full bg-[#FAF8F4] text-[#5B636E] border border-[#E6E1D6]">
+                                            {{ windIntraday.date }}
                                         </span>
-                                        <span v-if="ev.daily_wind" class="text-[11px] text-[#5B636E]">日風度 {{ ev.daily_wind }}</span>
-                                        <span v-if="ev.max_exposure_pct != null" class="font-num text-[11px] text-[#68707A]">
-                                            水位上限 {{ ev.max_exposure_pct }}%<span v-if="ev.cycle_exposure_pct != null">（新算法 {{ ev.cycle_exposure_pct }}%）</span>
+                                        <span v-if="windIntraday && windIntraday.updated_at" class="font-num text-[11px] text-[#8A919B]">
+                                            更新 {{ String(windIntraday.updated_at).slice(11, 16) }}
                                         </span>
                                     </div>
-                                    <div v-if="ev.summary" class="text-[11px] text-[#68707A] mt-1 break-words">
-                                        {{ ev.summary }}
+                                    <p class="text-xs text-[#68707A] mt-0.5">每次盤中掃描或即時計算風度發生變化時自動記錄（APP 掃描 vs 免費計算並排對照）</p>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div class="p-4 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] space-y-3">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-xs font-bold text-[#1B2A4A]">APP 掃描風度時間軸</span>
+                                        <span class="font-num text-[11px] text-[#68707A]">{{ windIntradayAppEvents.length }} 筆變化</span>
                                     </div>
-                                </li>
-                            </ol>
+                                    <div v-if="!windIntradayAppEvents.length" class="py-5 text-center text-xs text-[#8A919B]">
+                                        當日尚無 APP 盤中風度變化紀錄
+                                    </div>
+                                    <ol v-else class="relative border-l-2 border-[#DDD6C7] ml-2 space-y-3">
+                                        <li v-for="(ev, idx) in windIntradayAppEvents" :key="'app-' + idx" class="ml-4 relative">
+                                            <span class="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#1B2A4A] border-2 border-[#FAF8F4]"></span>
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <span class="font-num text-xs font-bold text-[#5B636E] whitespace-nowrap">{{ String(ev.time || ev.timestamp || '').slice(0, 5) }}</span>
+                                                <span :class="getWindBannerClass(normalizeWindShortLabel(ev.label || ev.regime))"
+                                                      class="text-xs font-bold px-2 py-0.5 rounded border whitespace-nowrap">
+                                                    {{ ev.label || ev.regime }}
+                                                </span>
+                                                <span v-if="ev.daily_wind" class="text-[11px] text-[#5B636E]">日風度 {{ ev.daily_wind }}</span>
+                                                <span v-if="ev.max_exposure_pct != null" class="font-num text-[11px] text-[#68707A] whitespace-nowrap">
+                                                    水位上限 {{ ev.max_exposure_pct }}%<span v-if="ev.cycle_exposure_pct != null">（新算法 {{ ev.cycle_exposure_pct }}%）</span>
+                                                </span>
+                                            </div>
+                                            <div v-if="ev.summary" class="text-[11px] text-[#68707A] mt-1 break-words">
+                                                {{ ev.summary }}
+                                            </div>
+                                        </li>
+                                    </ol>
+                                </div>
+
+                                <div class="p-4 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] space-y-3">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-xs font-bold text-[#1B2A4A]">
+                                            免費計算風度時間軸（{{ windMarket === 'tw' ? '櫃買即時' : '費半即時' }}）
+                                        </span>
+                                        <span class="font-num text-[11px] text-[#68707A]">{{ windIntradayFreeEvents.length }} 筆變化</span>
+                                    </div>
+                                    <div v-if="!windIntradayFreeEvents.length" class="py-5 text-center text-xs text-[#8A919B]">
+                                        當日尚無免費風度盤中變化紀錄
+                                    </div>
+                                    <ol v-else class="relative border-l-2 border-[#DDD6C7] ml-2 space-y-3">
+                                        <li v-for="(ev, idx) in windIntradayFreeEvents" :key="'free-' + idx" class="ml-4 relative">
+                                            <span class="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#B89558] border-2 border-[#FAF8F4]"></span>
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <span class="font-num text-xs font-bold text-[#5B636E] whitespace-nowrap">{{ String(ev.time || ev.timestamp || '').slice(0, 5) }}</span>
+                                                <span :class="getWindBannerClass(normalizeWindShortLabel(ev.label || ev.regime))"
+                                                      class="text-xs font-bold px-2 py-0.5 rounded border whitespace-nowrap">
+                                                    {{ ev.label || ev.regime }}
+                                                </span>
+                                                <span v-if="ev.daily_wind" class="text-[11px] text-[#5B636E]">日風度 {{ ev.daily_wind }}</span>
+                                                <span v-if="ev.max_exposure_pct != null" class="font-num text-[11px] text-[#68707A] whitespace-nowrap">
+                                                    水位上限 {{ ev.max_exposure_pct }}%<span v-if="ev.cycle_exposure_pct != null">（新算法 {{ ev.cycle_exposure_pct }}%）</span>
+                                                </span>
+                                            </div>
+                                            <div v-if="ev.index != null" class="font-num text-[11px] text-[#5B636E] mt-1 flex items-center gap-2 flex-wrap">
+                                                <span class="whitespace-nowrap">指數 {{ formatFixed(ev.index, 2) }}</span>
+                                                <span class="whitespace-nowrap">20MA {{ formatFixed(ev.ma20, 2) }}</span>
+                                                <span class="whitespace-nowrap" :class="getSignedColorClass(ev.bias_20ma_pct)">乖離 {{ formatSignedPct(ev.bias_20ma_pct, 2) }}</span>
+                                                <span v-if="ev.osc_direction" class="whitespace-nowrap" :class="ev.osc_direction === '上升' ? 'tw-profit-text' : 'tw-loss-text'">
+                                                    MACD {{ ev.osc_direction === '上升' ? '▲ 上升' : '▼ 下降' }}
+                                                </span>
+                                            </div>
+                                        </li>
+                                    </ol>
+                                </div>
+                            </div>
                         </div>
 
-                        <!-- 免費計算時間軸 -->
-                        <div class="p-4 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] space-y-3">
-                            <div class="flex items-center justify-between">
-                                <span class="text-xs font-bold text-[#1B2A4A]">
-                                    免費計算風度時間軸（{{ windIntradayMarket === 'tw' ? '櫃買即時' : '費半即時' }}）
+                        <!-- 4d. 每日 APP 與程式風度對照表 -->
+                        <div class="space-y-3 pt-2 border-t border-[#EAE5DA]">
+                            <div>
+                                <h4 class="font-serif-jp text-sm sm:text-base font-bold text-[#1B2A4A]">每日風度與循環差異（{{ windMarket === 'tw' ? '台股' : '美股' }}）</h4>
+                                <p class="text-xs text-[#68707A] mt-0.5">循環：收盤對 20MA 乖離超過 ±2%。日風度：收盤在 20MA 上下，加上日 MACD 柱升降。</p>
+                            </div>
+                            <div v-if="!windCompareRows.length" class="py-5 text-center text-xs text-[#8A919B]">尚無對照紀錄</div>
+                            <div v-else class="overflow-x-auto">
+                                <table class="w-full min-w-[820px] text-xs text-left">
+                                    <thead class="text-[11px] text-[#68707A] border-b border-[#E6E1D6]">
+                                        <tr>
+                                            <th class="py-2 pr-3">日期</th><th class="py-2 pr-3">APP</th><th class="py-2 pr-3">程式（新）</th>
+                                            <th class="py-2 pr-3">程式（舊）</th><th class="py-2 pr-3">水位 現行／新</th><th class="py-2 pr-3 text-right">乖離</th>
+                                            <th class="py-2 pr-3 text-right">MACD 柱變化</th><th class="py-2 pr-3">結果</th><th class="py-2">說明</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr v-for="r in windCompareRows" :key="r.date" class="border-b border-[#EFECE4] align-top">
+                                            <td class="py-2 pr-3 font-num whitespace-nowrap">{{ r.date.slice(5) }}<span v-if="r.status === '盤中'" class="text-[#B89558]"> 盤中</span></td>
+                                            <td class="py-2 pr-3 whitespace-nowrap">{{ r.app_cycle || '無讀數' }}<span v-if="r.app_daily_wind">・{{ r.app_daily_wind }}</span></td>
+                                            <td class="py-2 pr-3 whitespace-nowrap">{{ r.calc_cycle }}・{{ r.calc_daily_wind }}</td>
+                                            <td class="py-2 pr-3 whitespace-nowrap text-[#8A919B]">{{ r.legacy_label || '-' }}</td>
+                                            <td class="py-2 pr-3 font-num whitespace-nowrap">{{ r.max_exposure_pct ?? '-' }}%／{{ r.cycle_exposure_pct ?? '-' }}%</td>
+                                            <td class="py-2 pr-3 font-num text-right whitespace-nowrap" :class="getSignedColorClass(r.bias_20ma_pct)">{{ formatSignedPct(r.bias_20ma_pct, 2) }}</td>
+                                            <td class="py-2 pr-3 font-num text-right whitespace-nowrap" :class="getSignedColorClass(r.macd_osc_change)">{{ formatSigned(r.macd_osc_change, 2) }}</td>
+                                            <td class="py-2 pr-3 font-bold whitespace-nowrap" :class="r.match === false ? 'text-[#8C2B23]' : 'text-[#5B636E]'">{{ r.match === true ? '一致' : (r.match === false ? '不同' : '無法比對') }}</td>
+                                            <td class="py-2 text-[#5B636E]">{{ (r.notes || []).join('；') || '—' }}</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 4e. 近 60 日指數與 20MA 走勢圖（台美股皆支援，展開時才繪製） -->
+                        <div class="space-y-3 pt-2 border-t border-[#EAE5DA]">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div>
+                                    <h4 class="font-serif-jp text-sm sm:text-base font-bold text-[#1B2A4A]">
+                                        近 60 日{{ windMarket === 'tw' ? '櫃買指數' : '費半指數 (^SOX)' }}與 20MA 走勢圖
+                                    </h4>
+                                    <p class="text-xs text-[#68707A]">深藍實線：{{ windMarket === 'tw' ? '櫃買' : '費半' }}收盤指數｜金茶虛線：20MA 月線</p>
+                                </div>
+                                <span v-if="activeWindReport && activeWindReport.series_60d && activeWindReport.series_60d.length" class="font-num text-xs text-[#68707A] whitespace-nowrap">
+                                    {{ activeWindReport.series_60d[0].date }} ～ {{ activeWindReport.series_60d[activeWindReport.series_60d.length - 1].date }}（{{ activeWindReport.series_60d.length }} 日）
                                 </span>
-                                <span class="font-num text-[11px] text-[#68707A]">{{ windIntradayFreeEvents.length }} 筆變化</span>
                             </div>
-                            <div v-if="!windIntradayFreeEvents.length" class="py-6 text-center text-xs text-[#8A919B]">
-                                當日尚無免費風度盤中變化紀錄
+                            <div v-if="!activeWindReport || !activeWindReport.series_60d || !activeWindReport.series_60d.length" class="py-8 text-center text-xs font-bold text-[#8A919B]">
+                                尚無近 60 日走勢資料
                             </div>
-                            <ol v-else class="relative border-l-2 border-[#DDD6C7] ml-2 space-y-3">
-                                <li v-for="(ev, idx) in windIntradayFreeEvents" :key="'free-' + idx" class="ml-4 relative">
-                                    <span class="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-[#B89558] border-2 border-[#FAF8F4]"></span>
-                                    <div class="flex items-center gap-2 flex-wrap">
-                                        <span class="font-num text-xs font-bold text-[#5B636E]">{{ String(ev.time || ev.timestamp || '').slice(0, 5) }}</span>
-                                        <span :class="getWindBannerClass(normalizeWindShortLabel(ev.label || ev.regime))"
-                                              class="text-xs font-bold px-2 py-0.5 rounded border">
-                                            {{ ev.label || ev.regime }}
-                                        </span>
-                                        <span v-if="ev.daily_wind" class="text-[11px] text-[#5B636E]">日風度 {{ ev.daily_wind }}</span>
-                                        <span v-if="ev.max_exposure_pct != null" class="font-num text-[11px] text-[#68707A]">
-                                            水位上限 {{ ev.max_exposure_pct }}%<span v-if="ev.cycle_exposure_pct != null">（新算法 {{ ev.cycle_exposure_pct }}%）</span>
-                                        </span>
-                                    </div>
-                                    <div v-if="ev.index != null" class="font-num text-[11px] text-[#5B636E] mt-1 flex items-center gap-2 flex-wrap">
-                                        <span>指數 {{ formatFixed(ev.index, 2) }}</span>
-                                        <span>20MA {{ formatFixed(ev.ma20, 2) }}</span>
-                                        <span :class="getSignedColorClass(ev.bias_20ma_pct)">乖離 {{ formatSignedPct(ev.bias_20ma_pct, 2) }}</span>
-                                        <span v-if="ev.osc_direction" :class="ev.osc_direction === '上升' ? 'tw-profit-text' : 'tw-loss-text'">
-                                            MACD {{ ev.osc_direction === '上升' ? '▲ 上升' : '▼ 下降' }}
-                                        </span>
-                                    </div>
-                                </li>
-                            </ol>
+                            <div v-else class="relative w-full h-[240px] sm:h-[320px]">
+                                <canvas id="windChartCanvas"></canvas>
+                            </div>
                         </div>
-                    </div>
-                </section>
-
-                <!-- 每日 APP 與程式風度對照 -->
-                <section class="washi-card p-5 sm:p-6 space-y-3">
-                    <div>
-                        <h3 class="font-serif-jp text-base sm:text-lg font-bold text-[#1B2A4A]">每日風度與循環差異（{{ windIntradayMarket === 'tw' ? '台股' : '美股' }}）</h3>
-                        <p class="text-xs text-[#68707A] mt-0.5">循環：收盤對 20MA 乖離超過 ±2%。日風度：收盤在 20MA 上下，加上日 MACD 柱升降。</p>
-                    </div>
-                    <div v-if="!windCompareRows.length" class="py-6 text-center text-xs text-[#8A919B]">尚無對照紀錄</div>
-                    <div v-else class="overflow-x-auto">
-                        <table class="w-full min-w-[860px] text-xs text-left">
-                            <thead class="text-[11px] text-[#68707A] border-b border-[#E6E1D6]">
-                                <tr>
-                                    <th class="py-2 pr-3">日期</th><th class="py-2 pr-3">APP</th><th class="py-2 pr-3">程式（新）</th>
-                                    <th class="py-2 pr-3">程式（舊）</th><th class="py-2 pr-3">水位 現行／新</th><th class="py-2 pr-3 text-right">乖離</th>
-                                    <th class="py-2 pr-3 text-right">MACD 柱變化</th><th class="py-2 pr-3">結果</th><th class="py-2">說明</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <tr v-for="r in windCompareRows" :key="r.date" class="border-b border-[#EFECE4] align-top">
-                                    <td class="py-2 pr-3 font-num whitespace-nowrap">{{ r.date.slice(5) }}<span v-if="r.status === '盤中'" class="text-[#B89558]"> 盤中</span></td>
-                                    <td class="py-2 pr-3 whitespace-nowrap">{{ r.app_cycle || '無讀數' }}<span v-if="r.app_daily_wind">・{{ r.app_daily_wind }}</span></td>
-                                    <td class="py-2 pr-3 whitespace-nowrap">{{ r.calc_cycle }}・{{ r.calc_daily_wind }}</td>
-                                    <td class="py-2 pr-3 whitespace-nowrap text-[#8A919B]">{{ r.legacy_label || '-' }}</td>
-                                    <td class="py-2 pr-3 font-num whitespace-nowrap">{{ r.max_exposure_pct ?? '-' }}%／{{ r.cycle_exposure_pct ?? '-' }}%</td>
-                                    <td class="py-2 pr-3 font-num text-right" :class="getSignedColorClass(r.bias_20ma_pct)">{{ formatSignedPct(r.bias_20ma_pct, 2) }}</td>
-                                    <td class="py-2 pr-3 font-num text-right" :class="getSignedColorClass(r.macd_osc_change)">{{ formatSigned(r.macd_osc_change, 2) }}</td>
-                                    <td class="py-2 pr-3 font-bold whitespace-nowrap" :class="r.match === false ? 'text-[#8C2B23]' : 'text-[#5B636E]'">{{ r.match === true ? '一致' : (r.match === false ? '不同' : '無法比對') }}</td>
-                                    <td class="py-2 text-[#5B636E]">{{ (r.notes || []).join('；') || '—' }}</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
-
-                <!-- 60 日櫃買指數 + 20MA 走勢圖 -->
-                <section v-if="windReport && windReport.series_60d && windReport.series_60d.length" class="washi-card p-5 sm:p-6 space-y-3">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div>
-                            <h3 class="font-serif-jp text-base sm:text-lg font-bold text-[#1B2A4A]">近 60 日櫃買指數與 20MA 走勢圖</h3>
-                            <p class="text-xs text-[#68707A]">深藍實線：櫃買收盤指數｜金茶虛線：20MA 月線</p>
-                        </div>
-                        <span v-if="windReport.series_60d && windReport.series_60d.length" class="font-num text-xs text-[#68707A]">
-                            {{ windReport.series_60d[0].date }} ～ {{ windReport.series_60d[windReport.series_60d.length - 1].date }}（{{ windReport.series_60d.length }} 日）
-                        </span>
-                    </div>
-                    <div v-if="!windReport.series_60d || windReport.series_60d.length === 0" class="py-10 text-center text-sm font-bold text-[#8A919B]">
-                        尚無資料
-                    </div>
-                    <div v-else class="relative w-full h-[260px] sm:h-[340px]">
-                        <canvas id="windChartCanvas"></canvas>
                     </div>
                 </section>
             </div>
 
             <!-- ========================================================= -->
-            <!-- 分頁：課程條件篩選器（課程版 all / top100 / APP 近似 inferred） -->
+            <!-- 分頁：APP 榜單篩選器（台美股切換・人格分頁・策略卡）＋ 底部收合程式自算名單 -->
             <!-- ========================================================= -->
-            <div v-show="currentTab === 'SCREENER'" class="space-y-6">
-                <section class="washi-card p-5 sm:p-6 space-y-4">
-                    <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-[#EAE5DA]">
-                        <div>
-                            <div class="flex items-center gap-2.5 flex-wrap">
-                                <h2 class="font-serif-jp text-lg sm:text-xl font-bold text-[#1B2A4A] tracking-wide">課程條件篩選器</h2>
-                                <span class="jp-stamp text-[11px] font-bold px-2 py-0.5 text-[#1B2A4A]">盤後資料</span>
-                                <span v-if="screenerReport && screenerReport.date" class="font-num text-xs px-2.5 py-0.5 rounded-full bg-[#FAF8F4] text-[#5B636E] border border-[#E6E1D6]">
-                                    資料日期：{{ screenerReport.date }}
-                                </span>
-                                <span v-if="screenerReport && screenerReport.total_universe" class="font-num text-xs text-[#68707A]">
-                                    母體 {{ screenerReport.total_universe }} / 全市場 {{ screenerReport.total_market_universe || screenerReport.total_universe }} 檔
-                                </span>
-                            </div>
-                            <p class="text-xs text-[#68707A] mt-1">官方免費盤後日線與月營收篩選結果｜成長型依單月 YoY% 降冪排序，其餘策略依成值億降冪排序</p>
-                        </div>
-                        <div class="flex items-center gap-2 text-xs">
-                            <button @click="fetchScreenerData(screenerUniverse, true)" :disabled="screenerLoading"
-                                    class="px-3 py-2 rounded-lg bg-[#FAF8F4] hover:bg-[#EFECE4] text-[#1B2A4A] border border-[#DDD6C7] font-bold cursor-pointer inline-flex items-center gap-1.5">
-                                <svg class="jp-ico jp-ico-sm" :class="screenerLoading ? 'animate-spin' : ''"><use href="#ico-refresh"></use></svg>
-                                <span>{{ screenerLoading ? '載入中…' : '重新載入' }}</span>
+            <div v-show="currentTab === 'SCREENER'" class="space-y-4 sm:space-y-6">
+                <!-- 1. 頂部台美股切換 ＋ 掃描時間／過期／休市狀態 -->
+                <section class="washi-card p-4 sm:p-6 space-y-3">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="inline-flex bg-[#EFECE4] p-1 rounded-xl border border-[#E6E1D6] text-xs sm:text-sm">
+                            <button @click="setAppListMarket('tw')"
+                                    :class="appListMarket === 'tw' ? 'bg-[#1B2A4A] text-white font-bold shadow-sm' : 'text-[#5B636E] hover:text-[#1B2A4A]'"
+                                    class="px-4 py-2 rounded-lg cursor-pointer transition-all whitespace-nowrap">
+                                台股 TW
+                            </button>
+                            <button @click="setAppListMarket('us')"
+                                    :class="appListMarket === 'us' ? 'bg-[#1B2A4A] text-white font-bold shadow-sm' : 'text-[#5B636E] hover:text-[#1B2A4A]'"
+                                    class="px-4 py-2 rounded-lg cursor-pointer transition-all whitespace-nowrap">
+                                美股 US
                             </button>
                         </div>
+                        <button @click="fetchAppLists(true)" :disabled="appListsLoading"
+                                class="px-3 py-2 rounded-lg bg-[#FAF8F4] hover:bg-[#EFECE4] text-[#1B2A4A] border border-[#DDD6C7] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap">
+                            <svg class="jp-ico jp-ico-sm" :class="appListsLoading ? 'animate-spin' : ''"><use href="#ico-refresh"></use></svg>
+                            <span>{{ appListsLoading ? '載入中…' : '重新載入' }}</span>
+                        </button>
                     </div>
 
-                    <!-- 版本切換 -->
-                    <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
-                        <span class="text-xs font-bold text-[#5B636E] shrink-0">版本切換：</span>
-                        <div class="flex flex-wrap gap-1.5 bg-[#EFECE4] p-1 rounded-xl text-xs">
-                            <button v-for="u in screenerUniverseOptions" :key="u.key"
-                                    @click="screenerUniverse = u.key"
-                                    :class="screenerUniverse === u.key ? 'bg-[#1B2A4A] text-white font-bold shadow-sm' : 'text-[#5B636E] hover:text-[#1B2A4A]'"
-                                    class="px-3 py-1.5 rounded-lg cursor-pointer transition-all whitespace-nowrap">{{ u.label }}</button>
+                    <div class="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-[#EAE5DA]">
+                        <div class="text-xs sm:text-sm font-bold text-[#1B2A4A] min-w-0">
+                            <span v-if="activeAppListMarket && activeAppListMarket.scanned_at" class="font-num">
+                                APP 榜單，{{ formatMonthDayTime(activeAppListMarket.scanned_at) }} 掃描
+                            </span>
+                            <span v-else>APP 榜單（尚無掃描時間）</span>
                         </div>
+                        <span v-if="appListFreshness.state === 'stale'"
+                              class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#FDF4F3] text-[#8C2B23] border border-[#E8B4B0] whitespace-nowrap">
+                            <svg class="jp-ico jp-ico-sm"><use href="#ico-alert"></use></svg>
+                            <span>資料已過期</span>
+                        </span>
+                        <span v-else-if="appListFreshness.state === 'closed'"
+                              class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#FAF8F4] text-[#5B636E] border border-[#E6E1D6] whitespace-nowrap">
+                            {{ appListFreshness.badge }}
+                        </span>
+                        <span v-else-if="appListFreshness.state === 'fresh'"
+                              class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#F2F8F5] text-[#2B7A54] border border-[#BFE2D1] whitespace-nowrap">
+                            盤中最新
+                        </span>
                     </div>
 
-                    <!-- 人格切換 -->
-                    <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
-                        <span class="text-xs font-bold text-[#5B636E] shrink-0">人格篩選：</span>
-                        <div class="flex flex-wrap gap-1.5 text-xs">
-                            <button v-for="p in screenerPersonaOptions" :key="p.key"
-                                    @click="screenerPersona = p.key"
-                                    :class="screenerPersona === p.key ? 'bg-[#B89558] text-white font-bold shadow-sm border-[#B89558]' : 'bg-[#FAF8F4] text-[#1B2A4A] border-[#DDD6C7] hover:bg-[#EFECE4]'"
-                                    class="px-3 py-1.5 rounded-lg border cursor-pointer transition-all whitespace-nowrap inline-flex items-center gap-1.5">
-                                <span>{{ p.label }}</span>
-                                <span v-if="screenerReport" class="font-num text-[11px] opacity-80">({{ p.count }})</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- 策略切換 -->
-                    <div class="flex flex-col sm:flex-row sm:items-center gap-2.5">
-                        <span class="text-xs font-bold text-[#5B636E] shrink-0">策略切換：</span>
-                        <div class="flex flex-wrap gap-1.5 text-xs">
-                            <button @click="screenerStrategy = '全部'"
-                                    :class="screenerStrategy === '全部' ? 'bg-[#1B2A4A] text-white font-bold shadow-sm border-[#1B2A4A]' : 'bg-[#FAF8F4] text-[#1B2A4A] border-[#DDD6C7] hover:bg-[#EFECE4]'"
-                                    class="px-3 py-1.5 rounded-lg border cursor-pointer transition-all whitespace-nowrap">
-                                全部策略
-                            </button>
-                            <button v-for="s in screenerVisibleStrategies" :key="s.name"
-                                    @click="screenerStrategy = s.name"
-                                    :class="screenerStrategy === s.name ? 'bg-[#1B2A4A] text-white font-bold shadow-sm border-[#1B2A4A]' : 'bg-[#FAF8F4] text-[#1B2A4A] border-[#DDD6C7] hover:bg-[#EFECE4]'"
-                                    class="px-3 py-1.5 rounded-lg border cursor-pointer transition-all whitespace-nowrap inline-flex items-center gap-1.5">
-                                <span>{{ s.name }}</span>
-                                <span v-if="screenerReport" class="font-num text-[11px] opacity-80">({{ getScreenerStrategyCount(s.name) }})</span>
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- 上班族策略加註 -->
-                    <div v-if="isOfficeWorkerSelected"
-                         class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#FEF9C3] border border-[#EAB308] text-[#713F12] text-xs font-bold">
-                        <svg class="jp-ico jp-ico-sm shrink-0"><use href="#ico-alert"></use></svg>
-                        <span>APP已修訂，課程版僅供對照</span>
+                    <!-- 人格分頁（顯示檔數；美股退休／排行榜歸在成長頁） -->
+                    <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-1.5 text-xs pt-1">
+                        <button v-for="p in appListPersonaTabs" :key="p.key"
+                                @click="appListPersona = p.key"
+                                :class="appListPersona === p.key ? 'bg-[#B89558] text-white font-bold shadow-sm border-[#B89558]' : 'bg-[#FAF8F4] text-[#1B2A4A] border-[#DDD6C7] hover:bg-[#EFECE4]'"
+                                class="px-3 py-2 rounded-lg border cursor-pointer transition-all inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                            <span>{{ p.label }}</span>
+                            <span class="font-num text-[11px] opacity-90">({{ p.noData ? '—' : p.count }}{{ p.hasPartial && p.count > 0 ? '+' : '' }})</span>
+                        </button>
                     </div>
                 </section>
 
-                <!-- 篩選結果表格卡片 -->
-                <section class="washi-card p-4 sm:p-6 space-y-3">
-                    <div v-if="!screenerReport && !screenerLoading" class="py-12 text-center space-y-2">
-                        <div class="font-serif-jp text-xl font-bold text-[#1B2A4A]">尚無資料</div>
-                        <p class="text-xs text-[#68707A]">此版本（{{ screenerUniverseLabel }}）尚未產生盤後篩選 JSON，請先執行篩選器。</p>
+                <!-- 2. APP 榜單完全沒資料狀態 -->
+                <section v-if="!appListHasData && !appListsLoading" class="washi-card p-6 sm:p-8 text-center space-y-2">
+                    <div class="font-serif-jp text-lg font-bold text-[#1B2A4A]">尚無{{ appListMarket === 'tw' ? '台股' : '美股' }} APP 榜單資料</div>
+                    <p class="text-xs text-[#68707A] max-w-md mx-auto leading-relaxed">
+                        {{ isLocalEnv ? '本機資料庫目前沒有此市場的掃描快照，請先執行 APP 掃描後重新載入。' : '尚未從 Firebase 讀取到此市場的 app_lists 榜單，請確認雲端同步設定並於電腦完成掃描同步。' }}
+                    </p>
+                </section>
+
+                <!-- 3. 策略卡片列表（每個策略一張卡，預設顯示 5 檔可展開，點股票展開細節，底部掉出榜收合） -->
+                <div v-else-if="appListHasData" class="space-y-4">
+                    <div v-if="!appListVisibleStrategies.length" class="washi-card p-6 text-center text-xs text-[#8A919B]">
+                        此人格目前無策略資料
                     </div>
 
-                    <template v-else-if="screenerReport">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#EFECE4]">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <h3 class="font-serif-jp text-base font-bold text-[#1B2A4A]">
-                                    {{ screenerStrategy === '全部' ? (screenerPersona === '全部' ? '全部策略結果' : screenerPersona + '策略結果') : screenerStrategy }}
-                                </h3>
-                                <span class="font-num text-xs px-2 py-0.5 rounded-full bg-[#FAF8F4] border border-[#E6E1D6] text-[#1B2A4A] font-bold">
-                                    共 {{ screenerRows.length }} 檔
-                                </span>
-                                <span class="text-[11px] text-[#68707A]">{{ screenerSortLabel }}</span>
+                    <section v-for="strat in appListVisibleStrategies" :key="appListMarket + '_' + strat.name"
+                             class="washi-card overflow-hidden">
+                        <!-- 策略卡標題 -->
+                        <div class="px-4 py-3.5 bg-[#FAF8F4] border-b border-[#EAE5DA] flex items-center justify-between gap-2 flex-wrap">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <h3 class="font-serif-jp text-base font-bold text-[#1B2A4A] truncate">{{ strat.name }}</h3>
+                                <span v-if="appListMarket === 'us' && strat.name === '龍頭風箏'"
+                                      class="text-[10px] px-1.5 py-0.5 rounded bg-[#EFECE4] text-[#5B636E] whitespace-nowrap">退休型</span>
+                                <span v-if="appListMarket === 'us' && strat.name === '季營收成長榜'"
+                                      class="text-[10px] px-1.5 py-0.5 rounded bg-[#EFECE4] text-[#5B636E] whitespace-nowrap">排行榜</span>
                             </div>
-                            <span class="text-[11px] text-[#8A919B] sm:hidden">← 左右滑動檢視完整欄位 →</span>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <span v-if="strat.status === 'failed'"
+                                      class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#FEF9C3] text-[#713F12] border border-[#EAB308] whitespace-nowrap">
+                                    本次未讀到
+                                </span>
+                                <span class="font-num text-xs font-bold px-2.5 py-0.5 rounded-full bg-white text-[#1B2A4A] border border-[#E6E1D6] whitespace-nowrap">
+                                    {{ appListIsNoData(strat) ? '未掃描' : (strat.status === 'partial' ? ('前 ' + strat.count + ' 檔') : (strat.count + ' 檔')) }}
+                                </span>
+                            </div>
                         </div>
 
-                        <div v-if="screenerRows.length === 0" class="py-12 text-center font-serif-jp text-base font-bold text-[#8A919B]">
-                            尚無資料
+                        <!-- failed 提示列（保留前次成功名單，不顯示成 0 檔） -->
+                        <div v-if="strat.status === 'failed'"
+                             class="px-4 py-2.5 bg-[#FEFCE8] border-b border-[#EAB308]/40 text-xs font-bold text-[#713F12]">
+                            <span v-if="strat.as_of && strat.items && strat.items.length">
+                                這次沒讀到，以下是 {{ formatMonthDayTime(strat.as_of) }} 的名單
+                            </span>
+                            <span v-else>這次沒讀到，目前尚無前次成功名單</span>
                         </div>
 
-                        <div v-else class="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
-                            <table class="w-full min-w-[720px] text-left border-collapse text-xs sm:text-sm">
-                                <thead>
-                                    <tr class="border-b-2 border-[#1B2A4A]/15 bg-[#FAF8F4] text-[#5B636E] text-[11px] sm:text-xs font-bold">
-                                        <th class="py-2.5 px-3 whitespace-nowrap">代號</th>
-                                        <th class="py-2.5 px-3 whitespace-nowrap">名稱</th>
-                                        <th class="py-2.5 px-3 whitespace-nowrap text-right">收盤</th>
-                                        <th class="py-2.5 px-3 whitespace-nowrap text-right">漲跌%</th>
-                                        <th class="py-2.5 px-3 whitespace-nowrap text-right">成值億</th>
-                                        <th class="py-2.5 px-3 whitespace-nowrap text-right">單月YoY%</th>
-                                        <th class="py-2.5 px-3 whitespace-nowrap text-right">累計YoY%</th>
-                                        <th class="py-2.5 px-3 whitespace-nowrap">備註</th>
-                                    </tr>
-                                </thead>
-                                <tbody class="divide-y divide-[#EFECE4]">
-                                    <tr v-for="(row, idx) in screenerRows" :key="row['代號'] + '_' + row['策略'] + '_' + idx"
-                                        class="hover:bg-[#FAF8F4] transition-colors">
-                                        <td class="py-2.5 px-3 font-num font-bold text-[#1B2A4A] whitespace-nowrap">{{ row['代號'] }}</td>
-                                        <td class="py-2.5 px-3 font-medium text-[#1E242B] whitespace-nowrap">
-                                            <span>{{ row['名稱'] || '-' }}</span>
-                                            <span v-if="screenerStrategy === '全部' && row['策略']"
-                                                  class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-[#EFECE4] text-[#5B636E] font-bold">
-                                                {{ row['策略'] }}
+                        <!-- empty 或無標的 -->
+                        <div v-if="strat.status === 'empty'" class="px-4 py-6 text-center text-xs font-medium text-[#68707A]">
+                            目前沒有符合的股票
+                        </div>
+                        <div v-else-if="!strat.items || !strat.items.length" class="px-4 py-6 text-center text-xs text-[#8A919B]">
+                            {{ strat.status === 'failed' ? '無前次名單可顯示' : (strat.status === 'skipped' ? '無風循環時監控不掃描打工榜，不代表 APP 沒有名單' : '這次掃描沒有這份榜單的紀錄，不代表 APP 沒有名單') }}
+                        </div>
+
+                        <!-- 股票列表（先顯示 5 檔，可展開；點擊列展開詳情） -->
+                        <div v-else class="divide-y divide-[#EFECE4]">
+                            <div v-for="(item, idx) in getVisibleStrategyItems(strat)" :key="strat.name + '_' + item.symbol + '_' + idx">
+                                <button @click="toggleAppStockDetail(strat.name, item.symbol)"
+                                        class="w-full px-4 py-3 text-left hover:bg-[#FAF8F4] transition-colors cursor-pointer flex items-center justify-between gap-2">
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex items-center gap-1.5 min-w-0">
+                                            <span v-if="item.rank != null"
+                                                  class="font-num text-[11px] font-bold px-1.5 py-0.5 rounded bg-[#EFECE4] text-[#1B2A4A] shrink-0 whitespace-nowrap">
+                                                #{{ item.rank }}
                                             </span>
-                                        </td>
-                                        <td class="py-2.5 px-3 font-num text-right text-[#1E242B] whitespace-nowrap">{{ formatFixed(row['收盤'], 2) }}</td>
-                                        <td class="py-2.5 px-3 font-num text-right font-bold whitespace-nowrap"
-                                            :class="getSignedColorClass(row['漲跌%'])">
-                                            {{ formatSignedPct(row['漲跌%'], 2) }}
-                                        </td>
-                                        <td class="py-2.5 px-3 font-num text-right font-bold text-[#1B2A4A] whitespace-nowrap">{{ formatFixed(row['成值億'], 2) }}</td>
-                                        <td class="py-2.5 px-3 font-num text-right font-bold whitespace-nowrap"
-                                            :class="getSignedColorClass(row['單月YoY%'])">
-                                            {{ formatSignedPct(row['單月YoY%'], 2) }}
-                                        </td>
-                                        <td class="py-2.5 px-3 font-num text-right whitespace-nowrap"
-                                            :class="getSignedColorClass(row['累計YoY%'])">
-                                            {{ formatSignedPct(row['累計YoY%'], 2) }}
-                                        </td>
-                                        <td class="py-2.5 px-3 text-xs text-[#68707A] whitespace-nowrap">{{ formatScreenerNote(row) }}</td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                                            <span class="font-bold text-sm text-[#1E242B] truncate">{{ item.name || item.symbol }}</span>
+                                            <span v-if="item.is_new"
+                                                  class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FDF4F3] text-[#8C2B23] border border-[#E8B4B0] shrink-0 whitespace-nowrap">
+                                                新進
+                                            </span>
+                                        </div>
+                                        <div class="flex items-center gap-2 mt-0.5">
+                                            <span class="font-num text-xs text-[#68707A] whitespace-nowrap">{{ item.symbol }}</span>
+                                            <span v-if="getLocalHoldingMatch(appListMarket, item.symbol, item.name).held"
+                                                  class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#EEF3FA] text-[#1B2A4A] border border-[#BAC8E0] whitespace-nowrap">
+                                                已持有
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div class="shrink-0 text-right font-num whitespace-nowrap">
+                                        <div class="text-sm font-bold text-[#1E242B]">
+                                            {{ formatAppItemPrice(item.price, appListMarket) }}
+                                        </div>
+                                        <div class="text-xs font-bold" :class="getSignedColorClass(item.change_pct)">
+                                            {{ formatSignedPct(item.change_pct, 2) }}
+                                        </div>
+                                    </div>
+                                </button>
+
+                                <!-- 點擊展開股票詳情（僅顯示符合策略、現價漲跌、本機帳本是否持有，不放買賣按鈕或建議） -->
+                                <div v-if="isAppStockDetailExpanded(strat.name, item.symbol)"
+                                     class="px-4 py-3 bg-[#FAF8F4] border-t border-[#EFECE4] space-y-2 text-xs">
+                                    <div class="flex items-start justify-between gap-2 flex-wrap">
+                                        <div class="space-y-1 min-w-0 flex-1">
+                                            <div class="text-[11px] font-bold text-[#68707A]">符合的所有策略</div>
+                                            <div class="flex flex-wrap gap-1.5">
+                                                <span v-for="sName in getAppSymbolStrategies(item.symbol)" :key="sName"
+                                                      class="px-2 py-0.5 rounded bg-white border border-[#DDD6C7] text-[#1B2A4A] font-bold whitespace-nowrap">
+                                                    {{ sName }}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <div class="font-num text-right shrink-0 whitespace-nowrap">
+                                            <div class="text-[11px] text-[#68707A]">現價 / 漲跌</div>
+                                            <div class="font-bold text-[#1E242B]">
+                                                {{ formatAppItemPrice(item.price, appListMarket) }}
+                                                <span :class="getSignedColorClass(item.change_pct)" class="ml-1">{{ formatSignedPct(item.change_pct, 2) }}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="pt-1.5 border-t border-[#E6E1D6] flex items-center justify-between gap-2 flex-wrap">
+                                        <span class="text-[11px] font-bold text-[#68707A]">帳本比對（僅本機瀏覽器，不上傳）</span>
+                                        <span v-if="getLocalHoldingMatch(appListMarket, item.symbol, item.name).held"
+                                              class="font-num text-xs font-bold text-[#1B2A4A] whitespace-nowrap">
+                                            已持有（{{ formatShares(getLocalHoldingMatch(appListMarket, item.symbol, item.name).shares) }} 股・均價 {{ formatUnitPrice(getLocalHoldingMatch(appListMarket, item.symbol, item.name).avgCost, appListMarket.toUpperCase()) }}）
+                                        </span>
+                                        <span v-else class="text-xs text-[#8A919B]">未持有</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 超過 5 檔展開／收合 -->
+                            <div v-if="strat.items.length > 5" class="px-4 py-2.5 bg-[#FAF8F4]/60 text-center">
+                                <button @click="toggleAppStrategyExpand(strat.name)"
+                                        class="text-xs font-bold text-[#1B2A4A] hover:underline cursor-pointer py-1 px-3">
+                                    {{ isAppStrategyExpanded(strat.name) ? '收合名單 ▲' : ('展開其餘 ' + (strat.items.length - 5) + ' 檔 ▼') }}
+                                </button>
+                            </div>
                         </div>
-                    </template>
+
+                        <!-- 卡片底部收合列：今天掉出 N 檔 -->
+                        <div v-if="strat.dropped && strat.dropped.length > 0" class="border-t border-[#EAE5DA] bg-[#FAF8F4]">
+                            <button @click="toggleAppDroppedExpand(strat.name)"
+                                    class="w-full px-4 py-2.5 flex items-center justify-between text-xs font-bold text-[#68707A] hover:text-[#1B2A4A] cursor-pointer">
+                                <span>較前一交易日掉出 <span class="font-num">{{ strat.dropped.length }}</span> 檔</span>
+                                <span>{{ isAppDroppedExpanded(strat.name) ? '收合 ▲' : '檢視 ▼' }}</span>
+                            </button>
+                            <div v-if="isAppDroppedExpanded(strat.name)" class="px-4 pb-3 flex flex-wrap gap-1.5">
+                                <span v-for="d in strat.dropped" :key="d.symbol"
+                                      class="text-xs px-2 py-1 rounded bg-white border border-[#E6E1D6] text-[#5B636E] inline-flex items-center gap-1 whitespace-nowrap">
+                                    <span class="font-num font-bold text-[#1B2A4A]">{{ d.symbol }}</span>
+                                    <span>{{ d.name }}</span>
+                                </span>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- 4. 程式自算名單（完整保留原課程條件篩選器，預設收合於最下面，不與 APP 榜單混排） -->
+                <section class="washi-card overflow-hidden">
+                    <button @click="toggleCourseScreener"
+                            class="w-full px-4 sm:px-6 py-4 flex items-center justify-between gap-3 text-left bg-[#FAF8F4] hover:bg-[#EFECE4] transition-colors cursor-pointer">
+                        <div class="min-w-0">
+                            <div class="font-serif-jp text-sm sm:text-base font-bold text-[#1B2A4A]">程式自算名單</div>
+                            <div class="text-[11px] text-[#68707A] mt-0.5">原本的課程條件盤後篩選器（all / top100 / APP近似，獨立對照）</div>
+                        </div>
+                        <span class="text-xs font-bold text-[#1B2A4A] shrink-0 whitespace-nowrap">
+                            {{ showCourseScreener ? '收合 ▲' : '展開 ▼' }}
+                        </span>
+                    </button>
+
+                    <div v-if="showCourseScreener" class="p-4 sm:p-6 space-y-4 border-t border-[#EAE5DA]">
+                        <div v-if="!isLocalEnv && !screenerReport" class="py-8 text-center space-y-1.5">
+                            <div class="font-serif-jp text-base font-bold text-[#1B2A4A]">只有電腦版看得到</div>
+                            <p class="text-xs text-[#68707A]">程式自算名單需要連線本機盤後篩選服務，手機版請以上方 APP 榜單為主。</p>
+                        </div>
+
+                        <template v-else>
+                            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-[#EAE5DA]">
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="font-serif-jp text-base font-bold text-[#1B2A4A]">課程條件篩選器</span>
+                                        <span class="jp-stamp text-[11px] font-bold px-2 py-0.5 text-[#1B2A4A]">盤後資料</span>
+                                        <span v-if="screenerReport && screenerReport.date" class="font-num text-xs px-2.5 py-0.5 rounded-full bg-[#FAF8F4] text-[#5B636E] border border-[#E6E1D6] whitespace-nowrap">
+                                            資料日期：{{ screenerReport.date }}
+                                        </span>
+                                        <span v-if="screenerReport && screenerReport.total_universe" class="font-num text-xs text-[#68707A] whitespace-nowrap">
+                                            母體 {{ screenerReport.total_universe }} / 全市場 {{ screenerReport.total_market_universe || screenerReport.total_universe }} 檔
+                                        </span>
+                                    </div>
+                                    <p class="text-xs text-[#68707A] mt-1">官方免費盤後日線與月營收篩選結果｜成長型依單月 YoY% 降冪排序，其餘策略依成值億降冪排序</p>
+                                </div>
+                                <button @click="fetchScreenerData(screenerUniverse, true)" :disabled="screenerLoading"
+                                        class="px-3 py-2 rounded-lg bg-[#FAF8F4] hover:bg-[#EFECE4] text-[#1B2A4A] border border-[#DDD6C7] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 self-start whitespace-nowrap">
+                                    <svg class="jp-ico jp-ico-sm" :class="screenerLoading ? 'animate-spin' : ''"><use href="#ico-refresh"></use></svg>
+                                    <span>{{ screenerLoading ? '載入中…' : '重新載入' }}</span>
+                                </button>
+                            </div>
+
+                            <!-- 版本切換 -->
+                            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                                <span class="text-xs font-bold text-[#5B636E] shrink-0">版本切換：</span>
+                                <div class="flex flex-wrap gap-1.5 bg-[#EFECE4] p-1 rounded-xl text-xs">
+                                    <button v-for="u in screenerUniverseOptions" :key="u.key"
+                                            @click="screenerUniverse = u.key"
+                                            :class="screenerUniverse === u.key ? 'bg-[#1B2A4A] text-white font-bold shadow-sm' : 'text-[#5B636E] hover:text-[#1B2A4A]'"
+                                            class="px-3 py-1.5 rounded-lg cursor-pointer transition-all whitespace-nowrap">{{ u.label }}</button>
+                                </div>
+                            </div>
+
+                            <!-- 人格切換 -->
+                            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                                <span class="text-xs font-bold text-[#5B636E] shrink-0">人格篩選：</span>
+                                <div class="flex flex-wrap gap-1.5 text-xs">
+                                    <button v-for="p in screenerPersonaOptions" :key="p.key"
+                                            @click="screenerPersona = p.key"
+                                            :class="screenerPersona === p.key ? 'bg-[#B89558] text-white font-bold shadow-sm border-[#B89558]' : 'bg-[#FAF8F4] text-[#1B2A4A] border-[#DDD6C7] hover:bg-[#EFECE4]'"
+                                            class="px-3 py-1.5 rounded-lg border cursor-pointer transition-all whitespace-nowrap inline-flex items-center gap-1.5">
+                                        <span>{{ p.label }}</span>
+                                        <span v-if="screenerReport" class="font-num text-[11px] opacity-80">({{ p.count }})</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- 策略切換 -->
+                            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                                <span class="text-xs font-bold text-[#5B636E] shrink-0">策略切換：</span>
+                                <div class="flex flex-wrap gap-1.5 text-xs">
+                                    <button @click="screenerStrategy = '全部'"
+                                            :class="screenerStrategy === '全部' ? 'bg-[#1B2A4A] text-white font-bold shadow-sm border-[#1B2A4A]' : 'bg-[#FAF8F4] text-[#1B2A4A] border-[#DDD6C7] hover:bg-[#EFECE4]'"
+                                            class="px-3 py-1.5 rounded-lg border cursor-pointer transition-all whitespace-nowrap">
+                                        全部策略
+                                    </button>
+                                    <button v-for="s in screenerVisibleStrategies" :key="s.name"
+                                            @click="screenerStrategy = s.name"
+                                            :class="screenerStrategy === s.name ? 'bg-[#1B2A4A] text-white font-bold shadow-sm border-[#1B2A4A]' : 'bg-[#FAF8F4] text-[#1B2A4A] border-[#DDD6C7] hover:bg-[#EFECE4]'"
+                                            class="px-3 py-1.5 rounded-lg border cursor-pointer transition-all whitespace-nowrap inline-flex items-center gap-1.5">
+                                        <span>{{ s.name }}</span>
+                                        <span v-if="screenerReport" class="font-num text-[11px] opacity-80">({{ getScreenerStrategyCount(s.name) }})</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- 上班族策略加註 -->
+                            <div v-if="isOfficeWorkerSelected"
+                                 class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#FEF9C3] border border-[#EAB308] text-[#713F12] text-xs font-bold">
+                                <svg class="jp-ico jp-ico-sm shrink-0"><use href="#ico-alert"></use></svg>
+                                <span>APP已修訂，課程版僅供對照</span>
+                            </div>
+
+                            <!-- 篩選結果表格 -->
+                            <div v-if="!screenerReport && !screenerLoading" class="py-8 text-center space-y-2">
+                                <div class="font-serif-jp text-lg font-bold text-[#1B2A4A]">尚無資料</div>
+                                <p class="text-xs text-[#68707A]">此版本（{{ screenerUniverseLabel }}）尚未產生盤後篩選 JSON，請先執行篩選器。</p>
+                            </div>
+
+                            <template v-else-if="screenerReport">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#EFECE4]">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <h4 class="font-serif-jp text-sm sm:text-base font-bold text-[#1B2A4A]">
+                                            {{ screenerStrategy === '全部' ? (screenerPersona === '全部' ? '全部策略結果' : screenerPersona + '策略結果') : screenerStrategy }}
+                                        </h4>
+                                        <span class="font-num text-xs px-2 py-0.5 rounded-full bg-[#FAF8F4] border border-[#E6E1D6] text-[#1B2A4A] font-bold whitespace-nowrap">
+                                            共 {{ screenerRows.length }} 檔
+                                        </span>
+                                        <span class="text-[11px] text-[#68707A]">{{ screenerSortLabel }}</span>
+                                    </div>
+                                    <span class="text-[11px] text-[#8A919B] sm:hidden">← 左右滑動檢視完整欄位 →</span>
+                                </div>
+
+                                <div v-if="screenerRows.length === 0" class="py-8 text-center font-serif-jp text-sm font-bold text-[#8A919B]">
+                                    尚無資料
+                                </div>
+
+                                <div v-else class="overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
+                                    <table class="w-full min-w-[720px] text-left border-collapse text-xs sm:text-sm">
+                                        <thead>
+                                            <tr class="border-b-2 border-[#1B2A4A]/15 bg-[#FAF8F4] text-[#5B636E] text-[11px] sm:text-xs font-bold">
+                                                <th class="py-2.5 px-3 whitespace-nowrap">代號</th>
+                                                <th class="py-2.5 px-3 whitespace-nowrap">名稱</th>
+                                                <th class="py-2.5 px-3 whitespace-nowrap text-right">收盤</th>
+                                                <th class="py-2.5 px-3 whitespace-nowrap text-right">漲跌%</th>
+                                                <th class="py-2.5 px-3 whitespace-nowrap text-right">成值億</th>
+                                                <th class="py-2.5 px-3 whitespace-nowrap text-right">單月YoY%</th>
+                                                <th class="py-2.5 px-3 whitespace-nowrap text-right">累計YoY%</th>
+                                                <th class="py-2.5 px-3 whitespace-nowrap">備註</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-[#EFECE4]">
+                                            <tr v-for="(row, idx) in screenerRows" :key="row['代號'] + '_' + row['策略'] + '_' + idx"
+                                                class="hover:bg-[#FAF8F4] transition-colors">
+                                                <td class="py-2.5 px-3 font-num font-bold text-[#1B2A4A] whitespace-nowrap">{{ row['代號'] }}</td>
+                                                <td class="py-2.5 px-3 font-medium text-[#1E242B] whitespace-nowrap">
+                                                    <span>{{ row['名稱'] || '-' }}</span>
+                                                    <span v-if="screenerStrategy === '全部' && row['策略']"
+                                                          class="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-[#EFECE4] text-[#5B636E] font-bold">
+                                                        {{ row['策略'] }}
+                                                    </span>
+                                                </td>
+                                                <td class="py-2.5 px-3 font-num text-right text-[#1E242B] whitespace-nowrap">{{ formatFixed(row['收盤'], 2) }}</td>
+                                                <td class="py-2.5 px-3 font-num text-right font-bold whitespace-nowrap"
+                                                    :class="getSignedColorClass(row['漲跌%'])">
+                                                    {{ formatSignedPct(row['漲跌%'], 2) }}
+                                                </td>
+                                                <td class="py-2.5 px-3 font-num text-right font-bold text-[#1B2A4A] whitespace-nowrap">{{ formatFixed(row['成值億'], 2) }}</td>
+                                                <td class="py-2.5 px-3 font-num text-right font-bold whitespace-nowrap"
+                                                    :class="getSignedColorClass(row['單月YoY%'])">
+                                                    {{ formatSignedPct(row['單月YoY%'], 2) }}
+                                                </td>
+                                                <td class="py-2.5 px-3 font-num text-right whitespace-nowrap"
+                                                    :class="getSignedColorClass(row['累計YoY%'])">
+                                                    {{ formatSignedPct(row['累計YoY%'], 2) }}
+                                                </td>
+                                                <td class="py-2.5 px-3 text-xs text-[#68707A] whitespace-nowrap">{{ formatScreenerNote(row) }}</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </template>
+                        </template>
+                    </div>
                 </section>
             </div>
 
@@ -1244,12 +1587,12 @@
 
                     <!-- 區間統計摘要 -->
                     <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 my-5">
-                        <div class="p-4 rounded-xl bg-[#FAF8F4] border border-[#ECE7DC]">
+                        <div class="p-3 sm:p-4 rounded-xl bg-[#FAF8F4] border border-[#ECE7DC]">
                             <div class="text-xs text-[#68707A] mb-1">最新淨值 ({{ curveUnitLabel }})</div>
                             <div class="font-num text-xl sm:text-2xl font-bold text-[#1B2A4A]">{{ curvePrefix }}{{ formatNumber(curveSummary.latest) }}</div>
                             <div class="text-[11px] text-[#8A919B] mt-1">共 {{ filteredEquityPoints.length }} 筆時間點</div>
                         </div>
-                        <div class="p-4 rounded-xl border" :class="curveSummary.diff >= 0 ? 'tw-profit-bg' : 'tw-loss-bg'">
+                        <div class="p-3 sm:p-4 rounded-xl border" :class="curveSummary.diff >= 0 ? 'tw-profit-bg' : 'tw-loss-bg'">
                             <div class="text-xs text-[#68707A] mb-1">區間淨值變化</div>
                             <div class="font-num text-xl sm:text-2xl font-bold" :class="curveSummary.diff >= 0 ? 'tw-profit-text' : 'tw-loss-text'">
                                 {{ formatNumber(curveSummary.diff, true) }}
@@ -1258,12 +1601,12 @@
                                 區間報酬 {{ curveSummary.pct >= 0 ? '+' : '' }}{{ curveSummary.pct.toFixed(2) }}%
                             </div>
                         </div>
-                        <div class="p-4 rounded-xl bg-[#FAF8F4] border border-[#ECE7DC]">
+                        <div class="p-3 sm:p-4 rounded-xl bg-[#FAF8F4] border border-[#ECE7DC]">
                             <div class="text-xs text-[#68707A] mb-1">區間最高淨值 (ATH)</div>
                             <div class="font-num text-xl sm:text-2xl font-bold text-[#1B2A4A]">{{ curvePrefix }}{{ formatNumber(curveSummary.peak) }}</div>
                             <div class="text-[11px] text-[#8A919B] mt-1">{{ curveSummary.peakDate || '-' }}</div>
                         </div>
-                        <div class="p-4 rounded-xl bg-[#FAF8F4] border border-[#ECE7DC]">
+                        <div class="p-3 sm:p-4 rounded-xl bg-[#FAF8F4] border border-[#ECE7DC]">
                             <div class="text-xs text-[#68707A] mb-1">最大回撤 (Max Drawdown)</div>
                             <div class="font-num text-xl sm:text-2xl font-bold" :class="curveSummary.maxDrawdown < -10 ? 'tw-loss-text' : 'text-[#1B2A4A]'">
                                 {{ curveSummary.maxDrawdown.toFixed(2) }}%
@@ -1344,7 +1687,7 @@
                             </thead>
                             <tbody class="divide-y divide-[#EFECE4] font-num">
                                 <tr v-for="pt in [...equityHistory].reverse()" :key="pt.date" class="hover:bg-[#FAF8F4]">
-                                    <td class="px-4 py-2.5 font-bold text-[#1B2A4A]">{{ pt.date }}</td>
+                                    <td class="px-4 py-2.5 font-bold text-[#1B2A4A] whitespace-nowrap">{{ pt.date }}</td>
                                     <td class="px-4 py-2.5 text-right font-bold">NT${{ formatNumber(pt.globalNetWorthTWD) }}</td>
                                     <td class="px-4 py-2.5 text-right text-[#68707A]">NT${{ formatNumber(pt.globalExposureTWD) }}</td>
                                     <td class="px-4 py-2.5 text-right">NT${{ formatNumber(pt.twNetWorth) }}</td>
@@ -1388,9 +1731,9 @@
                             <div class="text-[11px] mt-1" :class="exposureScope === 'TOTAL' ? 'text-[#C5CEDE]' : 'text-[#68707A]'">
                                 個人資產 ＋ 理財型房貸專戶完整合併
                             </div>
-                            <div class="font-num text-xs font-bold mt-2 flex justify-between" :class="exposureScope === 'TOTAL' ? 'text-white' : 'text-[#1B2A4A]'">
-                                <span>曝險 NT${{ formatNumber(scopeSummaries.TOTAL.exposure) }}</span>
-                                <span>淨值 NT${{ formatNumber(scopeSummaries.TOTAL.netWorth) }}</span>
+                            <div class="font-num text-xs font-bold mt-2 flex flex-wrap justify-between gap-x-2" :class="exposureScope === 'TOTAL' ? 'text-white' : 'text-[#1B2A4A]'">
+                                <span class="whitespace-nowrap">曝險 NT${{ formatNumber(scopeSummaries.TOTAL.exposure) }}</span>
+                                <span class="whitespace-nowrap">淨值 NT${{ formatNumber(scopeSummaries.TOTAL.netWorth) }}</span>
                             </div>
                         </button>
 
@@ -1407,9 +1750,9 @@
                             <div class="text-[11px] mt-1" :class="exposureScope === 'PERSONAL' ? 'text-[#D6F5E5]' : 'text-[#68707A]'">
                                 台美個股 ＋ 個人 ETF／現金／信貸（不含房貸）
                             </div>
-                            <div class="font-num text-xs font-bold mt-2 flex justify-between" :class="exposureScope === 'PERSONAL' ? 'text-white' : 'text-[#1B2A4A]'">
-                                <span>曝險 NT${{ formatNumber(scopeSummaries.PERSONAL.exposure) }}</span>
-                                <span>淨值 NT${{ formatNumber(scopeSummaries.PERSONAL.netWorth) }}</span>
+                            <div class="font-num text-xs font-bold mt-2 flex flex-wrap justify-between gap-x-2" :class="exposureScope === 'PERSONAL' ? 'text-white' : 'text-[#1B2A4A]'">
+                                <span class="whitespace-nowrap">曝險 NT${{ formatNumber(scopeSummaries.PERSONAL.exposure) }}</span>
+                                <span class="whitespace-nowrap">淨值 NT${{ formatNumber(scopeSummaries.PERSONAL.netWorth) }}</span>
                             </div>
                         </button>
 
@@ -1426,9 +1769,9 @@
                             <div class="text-[11px] mt-1" :class="exposureScope === 'MORTGAGE' ? 'text-[#FFF5E2]' : 'text-[#68707A]'">
                                 國票 ＋ QQQI ＋ Pimco ＋ 富邦重慶南 ＋ 房貸
                             </div>
-                            <div class="font-num text-xs font-bold mt-2 flex justify-between" :class="exposureScope === 'MORTGAGE' ? 'text-white' : 'text-[#1B2A4A]'">
-                                <span>曝險 NT${{ formatNumber(scopeSummaries.MORTGAGE.exposure) }}</span>
-                                <span>有效 {{ scopeSummaries.MORTGAGE.effectiveLeverage.toFixed(2) }}x</span>
+                            <div class="font-num text-xs font-bold mt-2 flex flex-wrap justify-between gap-x-2" :class="exposureScope === 'MORTGAGE' ? 'text-white' : 'text-[#1B2A4A]'">
+                                <span class="whitespace-nowrap">曝險 NT${{ formatNumber(scopeSummaries.MORTGAGE.exposure) }}</span>
+                                <span class="whitespace-nowrap">有效 {{ scopeSummaries.MORTGAGE.effectiveLeverage.toFixed(2) }}x</span>
                             </div>
                         </button>
                     </div>
@@ -1436,7 +1779,7 @@
 
                 <!-- 動態 4 大核心 KPI（隨所選分類連動） -->
                 <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                    <div class="washi-card p-5 border-t-4 border-t-[#1B2A4A]">
+                    <div class="washi-card p-3 sm:p-5 border-t-4 border-t-[#1B2A4A]">
                         <div class="flex justify-between items-center mb-1.5">
                             <span class="text-xs font-bold text-[#68707A]">{{ activeScopeMeta.expLabel }}</span>
                             <span class="text-[10px] bg-[#F2EFE8] text-[#68707A] px-2 py-0.5 rounded">{{ activeScopeMeta.tag }}</span>
@@ -1444,7 +1787,7 @@
                         <div class="font-num text-xl md:text-2xl font-bold text-[#1B2A4A]">NT${{ formatNumber(activeScopeSummary.exposure) }}</div>
                         <div class="text-[11px] text-[#8A919B] mt-2">含槓桿倍數放大後部位</div>
                     </div>
-                    <div class="washi-card p-5 border-t-4 border-t-[#B89558] bg-[#FCF9F2]">
+                    <div class="washi-card p-3 sm:p-5 border-t-4 border-t-[#B89558] bg-[#FCF9F2]">
                         <div class="flex justify-between items-center mb-1.5">
                             <span class="text-xs font-bold text-[#8A6A32]">{{ exposureScope === 'MORTGAGE' ? '專戶資產總現值' : '表列自訂曝險' }}</span>
                             <span class="text-[10px] bg-[#EFE3C8] text-[#7A5B26] px-2 py-0.5 rounded font-num">
@@ -1458,7 +1801,7 @@
                             {{ exposureScope === 'MORTGAGE' ? '扣除房貸前之專戶總市值' : '該類表列 ETF／基金／資產' }}
                         </div>
                     </div>
-                    <div class="washi-card p-5 border-t-4 border-t-[#2B7A54]">
+                    <div class="washi-card p-3 sm:p-5 border-t-4 border-t-[#2B7A54]">
                         <div class="flex justify-between items-center mb-1.5">
                             <span class="text-xs font-bold text-[#68707A]">{{ activeScopeMeta.nwLabel }}</span>
                             <button @click="currentTab = 'CURVE'" class="text-[10px] text-[#2B7A54] font-bold hover:underline cursor-pointer">看曲線 →</button>
@@ -1470,7 +1813,7 @@
                             {{ exposureScope === 'MORTGAGE' ? '專戶總資產扣除理財型房貸' : '總資產扣除該類負債' }}
                         </div>
                     </div>
-                    <div class="washi-card p-5 border-t-4"
+                    <div class="washi-card p-3 sm:p-5 border-t-4"
                          :class="exposureScope === 'MORTGAGE'
                             ? (activeScopeSummary.coveragePct >= 105 ? 'border-t-[#2B7A54] bg-[#F2F8F5]' : (activeScopeSummary.coveragePct >= 95 ? 'border-t-[#B89558] bg-[#FCF9F2]' : 'border-t-[#8C2B23] bg-[#FDF4F3]'))
                             : (activeScopeSummary.exposurePct > 150 ? 'border-t-[#8C2B23] bg-[#FDF4F3]' : (activeScopeSummary.exposurePct > 100 ? 'border-t-[#B89558] bg-[#FCF9F2]' : 'border-t-[#2B7A54] bg-[#F2F8F5]'))">
@@ -1492,49 +1835,49 @@
                 <!-- 連動明細副卡片 -->
                 <section class="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <template v-if="exposureScope === 'MORTGAGE'">
-                        <div class="washi-card px-4 py-3.5 flex items-center justify-between">
+                        <div class="washi-card px-3 sm:px-4 py-3.5 flex items-center justify-between">
                             <div>
                                 <div class="text-[11px] text-[#8A919B] font-bold">成長／其他部位 (國票・富邦)</div>
-                                <div class="font-num font-bold text-[#1B2A4A] mt-0.5">NT${{ formatNumber(scopeSummaries.MORTGAGE.growthAssets) }}</div>
+                                <div class="font-num font-bold num-fit text-[#1B2A4A] mt-0.5">NT${{ formatNumber(scopeSummaries.MORTGAGE.growthAssets) }}</div>
                             </div>
                             <span class="jp-hanko text-[#1B2A4A] bg-[#F7F5F0]">票</span>
                         </div>
-                        <div class="washi-card px-4 py-3.5 flex items-center justify-between bg-[#F2F8F5]/60">
+                        <div class="washi-card px-3 sm:px-4 py-3.5 flex items-center justify-between bg-[#F2F8F5]/60">
                             <div>
                                 <div class="text-[11px] text-[#2B7A54] font-bold">配息護城河 (QQQI+Pimco)</div>
-                                <div class="font-num font-bold text-[#2B7A54] mt-0.5">NT${{ formatNumber(scopeSummaries.MORTGAGE.incomeMoat) }}</div>
+                                <div class="font-num font-bold num-fit text-[#2B7A54] mt-0.5">NT${{ formatNumber(scopeSummaries.MORTGAGE.incomeMoat) }}</div>
                             </div>
                             <span class="jp-hanko text-[#2B7A54] bg-[#F2F8F5]">息</span>
                         </div>
                     </template>
                     <template v-else>
-                        <div class="washi-card px-4 py-3.5 flex items-center justify-between">
+                        <div class="washi-card px-3 sm:px-4 py-3.5 flex items-center justify-between">
                             <div>
                                 <div class="text-[11px] text-[#8A919B] font-bold">台股帳戶淨值</div>
-                                <div class="font-num font-bold text-[#1B2A4A] mt-0.5">NT${{ formatNumber(kiteTWNetWorth) }}</div>
+                                <div class="font-num font-bold num-fit text-[#1B2A4A] mt-0.5">NT${{ formatNumber(kiteTWNetWorth) }}</div>
                             </div>
                             <span class="jp-hanko text-[#1B2A4A] bg-[#F7F5F0]">台</span>
                         </div>
-                        <div class="washi-card px-4 py-3.5 flex items-center justify-between">
+                        <div class="washi-card px-3 sm:px-4 py-3.5 flex items-center justify-between">
                             <div>
                                 <div class="text-[11px] text-[#8A919B] font-bold">美股帳戶淨值</div>
-                                <div class="font-num font-bold text-[#1B2A4A] mt-0.5">NT${{ formatNumber(kiteUSNetWorth * exchangeRate) }}</div>
+                                <div class="font-num font-bold num-fit text-[#1B2A4A] mt-0.5">NT${{ formatNumber(kiteUSNetWorth * exchangeRate) }}</div>
                             </div>
                             <span class="jp-hanko text-[#2B7A54] bg-[#F2F8F5]">米</span>
                         </div>
                     </template>
-                    <div class="washi-card px-4 py-3.5 flex items-center justify-between bg-[#FAF8F4]">
+                    <div class="washi-card px-3 sm:px-4 py-3.5 flex items-center justify-between bg-[#FAF8F4]">
                         <div>
                             <div class="text-[11px] text-[#1B2A4A] font-bold">USD/TWD 即時匯率</div>
-                            <div class="font-num font-bold text-[#1B2A4A] text-base mt-0.5">{{ Number(exchangeRate).toFixed(3) }}</div>
+                            <div class="font-num font-bold num-fit text-[#1B2A4A] text-base mt-0.5">{{ Number(exchangeRate).toFixed(3) }}</div>
                             <div class="text-[10px] text-[#2B7A54]">自動同步・唯讀</div>
                         </div>
                         <span class="jp-hanko text-[#B89558] bg-[#FCF9F2]">匯</span>
                     </div>
-                    <div class="washi-card px-4 py-3.5 flex items-center justify-between">
+                    <div class="washi-card px-3 sm:px-4 py-3.5 flex items-center justify-between">
                         <div>
                             <div class="text-[11px] text-[#8A919B] font-bold">{{ activeScopeMeta.debtLabel }}</div>
-                            <div class="font-num font-bold tw-profit-text mt-0.5">- NT${{ formatNumber(activeScopeSummary.debts) }}</div>
+                            <div class="font-num font-bold num-fit tw-profit-text mt-0.5">- NT${{ formatNumber(activeScopeSummary.debts) }}</div>
                         </div>
                         <span class="jp-hanko text-[#8C2B23] bg-[#FDF4F3]">債</span>
                     </div>
@@ -1673,19 +2016,19 @@
                             </div>
 
                             <!-- 核心數字列 -->
-                            <div class="grid gap-2.5 font-num text-xs bg-white p-3 rounded-lg border border-[#EFECE4]" :class="grp.debtTWD > 0 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'">
-                                <div>
+                            <div class="grid gap-2 font-num text-xs bg-white p-2 sm:p-3 rounded-lg border border-[#EFECE4]" :class="grp.debtTWD > 0 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'">
+                                <div :class="grp.debtTWD > 0 ? '' : 'col-span-2 sm:col-span-1'">
                                     <span class="text-[10px] text-[#8A919B] block">總曝險 (TWD)</span>
-                                    <span class="text-sm sm:text-base font-bold text-[#1B2A4A]">NT${{ formatNumber(grp.totalExpTWD) }}</span>
+                                    <span class="num-fit text-sm sm:text-base font-bold text-[#1B2A4A]">NT${{ formatNumber(grp.totalExpTWD) }}</span>
                                 </div>
                                 <div>
                                     <span class="text-[10px] text-[#8A919B] block">資產現值</span>
-                                    <span class="text-sm font-bold text-[#374151]">NT${{ formatNumber(grp.assetTWD) }}</span>
+                                    <span class="num-fit text-sm font-bold text-[#374151]">NT${{ formatNumber(grp.assetTWD) }}</span>
                                 </div>
                                 <template v-if="grp.debtTWD > 0">
                                     <div>
                                         <span class="text-[10px] text-[#8A919B] block">組內負債</span>
-                                        <span class="text-sm font-bold tw-profit-text">-NT${{ formatNumber(grp.debtTWD) }}</span>
+                                        <span class="num-fit text-sm font-bold tw-profit-text">-NT${{ formatNumber(grp.debtTWD) }}</span>
                                     </div>
                                     <div>
                                         <span class="text-[10px] text-[#8A919B] block">淨值 ／ 覆蓋率</span>
@@ -1696,7 +2039,7 @@
                                 <template v-else>
                                     <div>
                                         <span class="text-[10px] text-[#8A919B] block">槓桿放大額</span>
-                                        <span class="text-sm font-bold text-[#B89558]">+NT${{ formatNumber(grp.totalExpTWD - grp.assetTWD) }}</span>
+                                        <span class="num-fit text-sm font-bold text-[#B89558]">+NT${{ formatNumber(grp.totalExpTWD - grp.assetTWD) }}</span>
                                     </div>
                                 </template>
                             </div>
@@ -1735,7 +2078,7 @@
                                         <div class="h-full bg-[#B89558] transition-all duration-300" :style="{ width: grp.ex2xPct + '%' }"></div>
                                         <div v-if="grp.expOther > 0" class="h-full bg-[#2B7A54]/80 transition-all duration-300" :style="{ width: grp.exOtherPct + '%' }"></div>
                                     </div>
-                                    <div v-if="grp.valOther > 0 && grp.equityValTWD > 0" class="text-[10px] text-[#68707A] font-num mt-1 flex justify-between">
+                                    <div v-if="grp.valOther > 0 && grp.equityValTWD > 0" class="text-[10px] text-[#68707A] font-num mt-1 flex justify-between gap-2">
                                         <span>純股票部位：1x {{ grp.eqMv1xPct.toFixed(1) }}% ／ 2x {{ grp.eqMv2xPct.toFixed(1) }}%（股票均倍數 {{ grp.equityLeverage.toFixed(2) }}x）</span>
                                         <span>股票曝險 NT${{ formatNumber(grp.equityExpTWD) }}</span>
                                     </div>
@@ -2569,7 +2912,7 @@
                                 <div class="grid grid-cols-3 gap-2 text-xs font-num bg-[#FAF8F4] p-2.5 rounded-lg border border-[#EFECE4]">
                                     <div><span class="text-[10px] text-[#8A919B] block">加權平均買價</span>{{ curr }}{{ formatUnitPrice(group.avgBuyPrice, currentTab) }}</div>
                                     <div><span class="text-[10px] text-[#8A919B] block">總股數</span>{{ formatShares(group.totalShares) }}</div>
-                                    <div><span class="text-[10px] text-[#8A919B] block">現價／平均防守</span>{{ curr }}{{ formatNumber(group.latestCurrentPrice) }}／{{ formatNumber(group.avgDefensePrice) }}<div v-if="groupQuoteTag(group)" class="text-[10px] mt-0.5" :class="groupQuoteTag(group).bad ? 'text-[#8C2B23] font-bold' : 'text-[#8A919B]'">{{ groupQuoteTag(group).text }}</div></div>
+                                    <div><span class="text-[10px] text-[#8A919B] block">現價</span><span class="whitespace-nowrap">{{ curr }}{{ formatNumber(group.latestCurrentPrice) }}</span><span class="block whitespace-nowrap text-[10px] text-[#68707A]">均防 {{ formatNumber(group.avgDefensePrice) }}</span><div v-if="groupQuoteTag(group)" class="text-[10px] mt-0.5" :class="groupQuoteTag(group).bad ? 'text-[#8C2B23] font-bold' : 'text-[#8A919B]'">{{ groupQuoteTag(group).text }}</div></div>
                                 </div>
                                 <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-num">
                                     <span>未實現 <strong :class="group.unrealizedPL >= 0 ? 'tw-profit-text' : 'tw-loss-text'">{{ formatNumber(group.unrealizedPL, true) }}</strong></span>
@@ -2602,7 +2945,7 @@
                                         <div class="grid grid-cols-3 gap-2 text-xs font-num bg-[#FAF8F4] p-2 rounded-lg border border-[#EFECE4]">
                                             <div><span class="text-[10px] text-[#8A919B] block">單位成本</span>{{ curr }}{{ formatUnitPrice(r.buy_price, r.market) }}</div>
                                             <div><span class="text-[10px] text-[#8A919B] block">持股數</span>{{ formatShares(r.shares) }}</div>
-                                            <div><span class="text-[10px] text-[#8A919B] block">現價／防守</span>{{ curr }}{{ formatNumber(r.status==='飛行中'?r.current_price:r.sell_price) }}／{{ formatNumber(r.defense_price) }}</div>
+                                            <div><span class="text-[10px] text-[#8A919B] block">{{ r.status==='飛行中' ? '現價' : '賣價' }}</span><span class="whitespace-nowrap">{{ curr }}{{ formatNumber(r.status==='飛行中'?r.current_price:r.sell_price) }}</span><span class="block whitespace-nowrap text-[10px] text-[#68707A]">防守 {{ formatNumber(r.defense_price) }}</span></div>
                                         </div>
                                         <div class="flex justify-end gap-2">
                                             <button @click="openEditModal(r)" class="px-3 py-1 bg-[#F7F5F0] text-[#1B2A4A] rounded text-xs font-bold inline-flex items-center gap-1"><svg class="jp-ico jp-ico-sm"><use href="#ico-edit"></use></svg><span>編輯</span></button>
@@ -5818,16 +6161,175 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     }
                 };
 
+                // --- 交易日曆與盤中／休市／過期判斷（對齊 config/ai_fund.yaml） ---
+                const DEFAULT_MARKET_CALENDAR = {
+                    tw_holidays: new Set([
+                        '2027-01-01', '2027-02-02', '2027-02-03', '2027-02-04', '2027-02-05',
+                        '2027-02-08', '2027-02-09', '2027-02-10', '2027-03-01', '2027-04-05',
+                        '2027-04-06', '2027-04-30', '2027-06-09', '2027-09-15', '2027-09-28',
+                        '2027-10-11', '2027-10-25', '2027-12-24', '2027-12-31'
+                    ]),
+                    us_holidays: new Set([
+                        '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31',
+                        '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24'
+                    ]),
+                    us_early_close_dates: new Set(['2027-11-26'])
+                };
+
+                const getTzParts = (dt, timeZone) => {
+                    const fmt = new Intl.DateTimeFormat('en-US', {
+                        timeZone,
+                        year: 'numeric', month: '2-digit', day: '2-digit',
+                        hour: '2-digit', minute: '2-digit', second: '2-digit',
+                        weekday: 'short', hour12: false
+                    });
+                    const map = {};
+                    fmt.formatToParts(dt).forEach(p => { map[p.type] = p.value; });
+                    const hr = Number(map.hour) === 24 ? 0 : Number(map.hour);
+                    const min = Number(map.minute);
+                    const dateStr = `${map.year}-${map.month}-${map.day}`;
+                    const wdMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+                    return {
+                        year: Number(map.year), month: Number(map.month), day: Number(map.day),
+                        hour: hr, minute: min, minutesOfDay: hr * 60 + min,
+                        weekday: wdMap[map.weekday] ?? 0, dateStr
+                    };
+                };
+
+                const tzWallClockToUtcMs = (year, month, day, hour, minute, timeZone) => {
+                    const guess = Date.UTC(year, month - 1, day, hour, minute, 0);
+                    const p = getTzParts(new Date(guess), timeZone);
+                    const actual = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, 0);
+                    return guess + (guess - actual);
+                };
+
+                const activeCalendarSets = (overrideCal = null) => {
+                    const twH = new Set(DEFAULT_MARKET_CALENDAR.tw_holidays);
+                    const usH = new Set(DEFAULT_MARKET_CALENDAR.us_holidays);
+                    const usE = new Set(DEFAULT_MARKET_CALENDAR.us_early_close_dates);
+                    if (overrideCal) {
+                        (overrideCal.tw_holidays || []).forEach(d => twH.add(String(d)));
+                        (overrideCal.us_holidays || []).forEach(d => usH.add(String(d)));
+                        (overrideCal.us_early_close_dates || []).forEach(d => usE.add(String(d)));
+                    }
+                    return { twH, usH, usE };
+                };
+
+                const isMarketOpenNow = (mkt, now = new Date(), overrideCal = null) => {
+                    const { twH, usH, usE } = activeCalendarSets(overrideCal);
+                    const key = String(mkt || 'tw').toLowerCase();
+                    if (key === 'tw') {
+                        const p = getTzParts(now, 'Asia/Taipei');
+                        if (p.weekday === 0 || p.weekday === 6 || twH.has(p.dateStr)) return false;
+                        return p.minutesOfDay >= 9 * 60 && p.minutesOfDay <= 13 * 60 + 30;
+                    }
+                    const p = getTzParts(now, 'America/New_York');
+                    if (p.weekday === 0 || p.weekday === 6 || usH.has(p.dateStr)) return false;
+                    const closeMin = usE.has(p.dateStr) ? 13 * 60 : 16 * 60;
+                    return p.minutesOfDay >= 9 * 60 + 30 && p.minutesOfDay <= closeMin;
+                };
+
+                const nextMarketOpenMs = (mkt, now = new Date(), overrideCal = null) => {
+                    const { twH, usH } = activeCalendarSets(overrideCal);
+                    const key = String(mkt || 'tw').toLowerCase();
+                    const tz = key === 'tw' ? 'Asia/Taipei' : 'America/New_York';
+                    const holidays = key === 'tw' ? twH : usH;
+                    const openH = 9;
+                    const openM = key === 'tw' ? 0 : 30;
+                    const base = getTzParts(now, tz);
+                    const nowMs = now.getTime();
+                    for (let offset = 0; offset <= 14; offset++) {
+                        const probe = new Date(Date.UTC(base.year, base.month - 1, base.day + offset, 12, 0, 0));
+                        const y = probe.getUTCFullYear();
+                        const m = probe.getUTCMonth() + 1;
+                        const d = probe.getUTCDate();
+                        const wd = probe.getUTCDay();
+                        const dStr = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                        if (wd === 0 || wd === 6 || holidays.has(dStr)) continue;
+                        const openMs = tzWallClockToUtcMs(y, m, d, openH, openM, tz);
+                        if (openMs >= nowMs) return openMs;
+                    }
+                    return nowMs + 86400000 * 7;
+                };
+
+                const getDefaultActiveMarket = (now = new Date(), overrideCal = null) => {
+                    if (isMarketOpenNow('tw', now, overrideCal)) return 'tw';
+                    if (isMarketOpenNow('us', now, overrideCal)) return 'us';
+                    return nextMarketOpenMs('tw', now, overrideCal) <= nextMarketOpenMs('us', now, overrideCal) ? 'tw' : 'us';
+                };
+
+                const parseTaipeiTimestamp = (raw) => {
+                    if (!raw) return null;
+                    const s = String(raw).trim();
+                    if (!s) return null;
+                    let norm = s.includes('T') ? s : s.replace(' ', 'T');
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(norm)) norm += 'T00:00:00+08:00';
+                    else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(norm)) norm += ':00+08:00';
+                    else if (!/[zZ]|[+\-]\d{2}:?\d{2}$/.test(norm)) norm += '+08:00';
+                    const d = new Date(norm);
+                    return Number.isNaN(d.getTime()) ? null : d;
+                };
+
+                const formatMonthDayTime = (raw) => {
+                    if (!raw) return '';
+                    const s = String(raw).trim();
+                    const m = s.match(/(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})/);
+                    if (m) return `${Number(m[2])}/${Number(m[3])} ${m[4]}:${m[5]}`;
+                    const m2 = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+                    if (m2) return `${Number(m2[2])}/${Number(m2[3])}`;
+                    return s.slice(0, 16);
+                };
+
+                const computeScanFreshness = (mkt, scannedAt, now = new Date(), overrideCal = null) => {
+                    const open = isMarketOpenNow(mkt, now, overrideCal);
+                    if (!scannedAt) {
+                        return { state: 'empty', badge: '尚無掃描', isStale: false, isClosed: !open, formattedTime: '' };
+                    }
+                    const fmt = formatMonthDayTime(scannedAt);
+                    if (!open) {
+                        return { state: 'closed', badge: `休市，最後掃描 ${fmt}`, isStale: false, isClosed: true, formattedTime: fmt };
+                    }
+                    const dt = parseTaipeiTimestamp(scannedAt);
+                    const ageMin = dt ? (now.getTime() - dt.getTime()) / 60000 : 0;
+                    if (ageMin > 60) {
+                        return { state: 'stale', badge: '資料已過期', isStale: true, isClosed: false, formattedTime: fmt };
+                    }
+                    return { state: 'fresh', badge: `掃描 ${fmt}`, isStale: false, isClosed: false, formattedTime: fmt };
+                };
+
                 // --- 風度分頁與課程篩選器分頁 ---
+                const windMarket = ref(getDefaultActiveMarket());
                 const windReport = ref(null);
+                const windReportUs = ref(null);
                 const windLoading = ref(false);
                 const windIntraday = ref(null);
-                const windIntradayMarket = ref('tw');
+                const windIntradayMarket = ref(windMarket.value);
+                const showWindDetails = ref(false);
                 let windChartInstance = null;
+
+                const activeWindReport = computed(() => (
+                    windMarket.value === 'us' ? windReportUs.value : windReport.value
+                ));
+
+                const setWindMarket = (mkt) => {
+                    const next = mkt === 'us' ? 'us' : 'tw';
+                    windMarket.value = next;
+                    windIntradayMarket.value = next;
+                    if (showWindDetails.value && currentTab.value === 'WIND') {
+                        nextTick(() => renderWindChart());
+                    }
+                };
+
+                const toggleWindDetails = () => {
+                    showWindDetails.value = !showWindDetails.value;
+                    if (showWindDetails.value && currentTab.value === 'WIND') {
+                        nextTick(() => renderWindChart());
+                    }
+                };
 
                 const windCompare = ref(null);
                 const windCompareRows = computed(() => {
-                    const rows = windCompare.value && windCompare.value[windIntradayMarket.value || 'tw'];
+                    const rows = windCompare.value && windCompare.value[windMarket.value || 'tw'];
                     return Array.isArray(rows) ? rows : [];
                 });
                 // 全站唯一的風度來源：每日對照最新一列，APP 有讀到就用 APP，否則用程式計算
@@ -5935,42 +6437,231 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     return '';
                 };
 
+                const canonicalCycleLabel = (raw) => {
+                    const s = normalizeWindShortLabel(raw);
+                    if (s === '強風') return '強風循環';
+                    if (s === '無風') return '無風循環';
+                    if (s === '循環交界') return '循環交界';
+                    return String(raw || '').trim();
+                };
+
+                const extractWindSummaryParts = (summary, mkt) => {
+                    const s = String(summary || '');
+                    if (!s || s.includes('沿用') || s.includes('不確定')) {
+                        return { primary: '', secondary: '', daily: '', fearGreed: '' };
+                    }
+                    const priRe = mkt === 'us' ? /費半[:：]\s*([^\s/｜]+)/ : /櫃買[:：]\s*([^\s/｜]+)/;
+                    const secRe = mkt === 'us' ? /納斯達克[:：]\s*([^\s/｜]+)/ : /加權[:：]\s*([^\s/｜]+)/;
+                    const dailyRe = /當日風度[:：]\s*(強風|亂流|陣風|無風)/;
+                    const fgRe = /恐懼貪婪\s*([^｜\n]+)/;
+                    const pm = s.match(priRe);
+                    const sm = s.match(secRe);
+                    const dm = s.match(dailyRe);
+                    const fm = s.match(fgRe);
+                    return {
+                        primary: pm ? canonicalCycleLabel(pm[1]) : '',
+                        secondary: sm ? canonicalCycleLabel(sm[1]) : '',
+                        daily: dm ? dm[1] : '',
+                        fearGreed: fm ? fm[1].trim() : ''
+                    };
+                };
+
                 const windCourseShortLabel = computed(() => {
-                    if (!windReport.value) return '';
-                    return normalizeWindShortLabel(windReport.value.label) || normalizeWindShortLabel(windReport.value.regime) || String(windReport.value.label || '');
+                    const rep = activeWindReport.value;
+                    if (rep) {
+                        return normalizeWindShortLabel(rep.label) || normalizeWindShortLabel(rep.regime) || String(rep.label || '');
+                    }
+                    const row = windCompareRows.value[0];
+                    if (row && row.calc_cycle) return normalizeWindShortLabel(row.calc_cycle) || row.calc_cycle;
+                    return '';
                 });
 
                 const windSameDayApp = computed(() => {
-                    const rows = (windCompare.value && windCompare.value.tw) || [];
-                    const r = windReport.value && rows.find(x => x.date === windReport.value.date);
-                    return r && r.app_cycle ? r : null;
+                    const rows = windCompareRows.value || [];
+                    const repDate = activeWindReport.value?.date;
+                    if (repDate) {
+                        const exact = rows.find(x => x.date === repDate && x.app_cycle);
+                        if (exact) return exact;
+                    }
+                    return rows.find(x => x.app_cycle) || null;
                 });
+
+                const windRawAppSummary = computed(() => {
+                    const mkt = windMarket.value || 'tw';
+                    const mktKey = mkt.toUpperCase();
+                    const intra = windIntraday.value?.[mkt]?.latest_app;
+                    if (intra && intra.summary) return String(intra.summary);
+                    const rep = activeWindReport.value;
+                    const aw = rep?.app_wind;
+                    if (aw && typeof aw === 'object' && aw.summary) return String(aw.summary);
+                    if (typeof aw === 'string' && aw) return aw;
+                    if (rep?.[mktKey]?.summary) return String(rep[mktKey].summary);
+                    if (appWindInfo.value?.[mktKey]?.summary) return String(appWindInfo.value[mktKey].summary);
+                    if (windReport.value?.[mktKey]?.summary) return String(windReport.value[mktKey].summary);
+                    return '';
+                });
+
+                const windMainCard = computed(() => {
+                    const mkt = windMarket.value || 'tw';
+                    const rep = activeWindReport.value;
+                    const latestRow = windCompareRows.value[0] || null;
+                    const intraApp = windIntraday.value?.[mkt]?.latest_app || null;
+                    const parsedSum = extractWindSummaryParts(windRawAppSummary.value, mkt);
+                    const usParsed = extractWindSummaryParts(
+                        (windIntraday.value?.us?.latest_app?.summary || appWindInfo.value?.US?.summary || windReportUs.value?.US?.summary || windReport.value?.US?.summary || ''),
+                        'us'
+                    );
+
+                    // Priority for APP cycle: same-day compare row -> intraday latest_app -> summary -> latest compare row with app_cycle
+                    let appCycle = '';
+                    let appDaily = '';
+                    let appReadAt = '';
+
+                    if (latestRow && latestRow.app_cycle) {
+                        appCycle = canonicalCycleLabel(latestRow.app_cycle);
+                        appDaily = latestRow.app_daily_wind || '';
+                        appReadAt = latestRow.app_read_at || '';
+                    }
+                    if (!appCycle && intraApp && intraApp.label) {
+                        appCycle = canonicalCycleLabel(intraApp.label);
+                        appDaily = appDaily || intraApp.daily_wind || '';
+                        appReadAt = appReadAt || intraApp.timestamp || '';
+                    }
+                    if (!appCycle && parsedSum.primary) {
+                        appCycle = parsedSum.primary;
+                    }
+                    if (!appDaily && parsedSum.daily) {
+                        appDaily = parsedSum.daily;
+                    }
+                    if (!appCycle && windSameDayApp.value) {
+                        appCycle = canonicalCycleLabel(windSameDayApp.value.app_cycle);
+                        appDaily = appDaily || windSameDayApp.value.app_daily_wind || '';
+                        appReadAt = appReadAt || windSameDayApp.value.app_read_at || '';
+                    }
+
+                    const calcCycle = rep ? canonicalCycleLabel(rep.label || rep.regime) : (latestRow?.calc_cycle ? canonicalCycleLabel(latestRow.calc_cycle) : '');
+                    const calcDaily = rep?.daily_wind || latestRow?.calc_daily_wind || '';
+
+                    const isProgramFallback = !appCycle && Boolean(calcCycle);
+                    const displayCycle = appCycle || calcCycle;
+                    const dailyWind = appDaily || calcDaily;
+                    const dailyWindSource = appDaily ? 'APP' : (calcDaily ? '程式計算' : '');
+
+                    const exposureCap = rep?.max_exposure_pct ?? latestRow?.max_exposure_pct ?? null;
+                    const cycleExposureCap = rep?.cycle_exposure_pct ?? latestRow?.cycle_exposure_pct ?? null;
+                    const exposureBasisDate = rep?.date || latestRow?.date || '';
+                    const exposureBasisDateShort = exposureBasisDate ? formatMonthDayTime(exposureBasisDate) : '';
+                    const exposureBasisLabel = String(
+                        rep?.legacy_label || latestRow?.legacy_label || rep?.label || latestRow?.calc_cycle || ''
+                    ).trim();
+                    const exposureBasisDiffers = Boolean(
+                        exposureBasisLabel && displayCycle &&
+                        normalizeWindShortLabel(exposureBasisLabel) !== normalizeWindShortLabel(displayCycle)
+                    );
+
+                    const scanTs = appReadAt || intraApp?.timestamp || appListsData.value?.[mkt]?.scanned_at || '';
+                    const calOverride = getActiveCalendarOverride();
+                    const freshness = computeScanFreshness(mkt, scanTs, new Date(), calOverride);
+
+                    const dataTimeText = scanTs
+                        ? formatMonthDayTime(scanTs)
+                        : (rep?.date ? `${rep.date} 收盤` : (latestRow?.date ? `${latestRow.date} 收盤` : '無時間資訊'));
+
+                    const hasAnyData = Boolean(displayCycle || rep || latestRow);
+                    const emptyReason = isLocalEnv
+                        ? `尚未找到${mkt === 'tw' ? '台股（wind_YYYYMMDD.json）' : '美股（wind_us_YYYYMMDD.json）'}風度報表或 APP 掃描紀錄，請先執行風度計算或 APP 掃描。`
+                        : `尚未從 Firebase 取得${mkt === 'tw' ? '台股（wind）' : '美股（wind_us）'}風度資料，請確認雲端同步設定與每日收盤同步是否已完成。`;
+
+                    return {
+                        hasAnyData,
+                        emptyReason,
+                        primaryIndexLabel: mkt === 'tw' ? '櫃買' : '費半',
+                        displayCycle,
+                        cycleShort: normalizeWindShortLabel(displayCycle),
+                        isProgramFallback,
+                        dailyWind,
+                        dailyWindSource,
+                        exposureCap,
+                        cycleExposureCap,
+                        exposureBasisDateShort,
+                        exposureBasisLabel,
+                        exposureBasisDiffers,
+                        dataTimeText,
+                        freshness,
+                        secondaryCycle: parsedSum.secondary || '',
+                        fearGreedText: usParsed.fearGreed || ''
+                    };
+                });
+
                 const windAppShortLabel = computed(() => {
-                    if (!windReport.value) return '';
-                    if (windSameDayApp.value) return normalizeWindShortLabel(windSameDayApp.value.app_cycle);
-                    const aw = windReport.value.app_wind;
-                    const otc = String((aw && typeof aw === 'object' ? aw.summary : aw) || '').match(/櫃買[:：]\s*(\S+)/);
-                    if (otc) return normalizeWindShortLabel(otc[1]);
-                    if (typeof aw === 'string') return normalizeWindShortLabel(aw) || aw.trim();
-                    if (aw && typeof aw === 'object') {
-                        return normalizeWindShortLabel(aw.label || aw.regime || aw.summary) || '';
+                    const mkt = windMarket.value || 'tw';
+                    if (windMainCard.value.hasAnyData && !windMainCard.value.isProgramFallback) {
+                        return normalizeWindShortLabel(windMainCard.value.displayCycle);
                     }
-                    const tw = windReport.value.TW;
-                    if (tw && typeof tw === 'object') {
-                        return normalizeWindShortLabel(tw.regime || tw.summary) || '';
-                    }
+                    const parsed = extractWindSummaryParts(windRawAppSummary.value, mkt);
+                    if (parsed.primary) return normalizeWindShortLabel(parsed.primary);
                     return '';
                 });
 
                 const windAppSummary = computed(() => {
-                    if (!windReport.value) return '';
-                    if (windSameDayApp.value) return `櫃買 ${windSameDayApp.value.app_cycle}（${windSameDayApp.value.app_read_at} 讀取）`;
-                    const aw = windReport.value.app_wind;
-                    if (typeof aw === 'string') return aw;
-                    if (aw && typeof aw === 'object') return aw.summary || aw.label || aw.regime || '';
-                    const tw = windReport.value.TW;
-                    if (tw && typeof tw === 'object') return tw.summary || '';
-                    return '';
+                    const mkt = windMarket.value || 'tw';
+                    if (windSameDayApp.value) {
+                        const idxName = mkt === 'tw' ? '櫃買' : '費半';
+                        return `${idxName} ${windSameDayApp.value.app_cycle}（${windSameDayApp.value.app_read_at || windSameDayApp.value.date} 讀取）`;
+                    }
+                    return windRawAppSummary.value || '';
+                });
+
+                // 這種風的原則（嚴格依有出處之文件寫死，無明確原則一律顯示「APP 沒有明確說明」）
+                const windPrincipleRows = computed(() => {
+                    const cyc = windMainCard.value.displayCycle;
+                    const mkt = windMarket.value || 'tw';
+                    if (cyc === '無風循環') {
+                        return [
+                            { role: '打工', text: '避開短線', source: 'APP 風度說明與週末文章' },
+                            { role: '上班', text: '避開短線', source: 'APP 風度說明與週末文章' },
+                            { role: '老闆', text: '等低買機會', source: 'APP 風度說明與週末文章' },
+                            { role: '成長', text: '等低買機會', source: 'APP 風度說明與週末文章' }
+                        ];
+                    }
+                    if (cyc === '循環交界') {
+                        if (mkt === 'us') {
+                            return [
+                                { role: '打工', text: '只在強風循環操作', source: '美股 APP：打工型策略說明' }, // data/us_strategy_revision.md:70-71
+                                { role: '上班', text: '建議強風循環才介入', source: '美股 APP：上班型策略說明' }, // data/us_strategy_revision.md:72-73
+                                { role: '老闆', text: '全風度皆可，交界分 5–10 批（變差時減碼／暫停加碼或離場）', source: '美股 APP：老闆型策略說明' }, // data/us_strategy_revision.md:74
+                                { role: '成長', text: 'APP 沒有明確說明', source: '' }
+                            ];
+                        }
+                        return [
+                            { role: '打工', text: '第一時間去槓桿（降回 100% 以下）並保守／停開新倉', source: '課程：風度儀表板' }, // config/COURSE_RULES.md:83
+                            { role: '上班', text: '第一時間去槓桿（降回 100% 以下）並保守／停開新倉', source: '課程：風度儀表板、上班族型' }, // config/COURSE_RULES.md:83, 95
+                            { role: '老闆', text: '開始減碼；分批 3–5 筆', source: '課程：風度儀表板、老闆型' }, // config/COURSE_RULES.md:83, 102
+                            { role: '成長', text: '沒方向不適用（僅無風－陣風／崩盤適用）', source: '課程：成長型' } // config/COURSE_RULES.md:104
+                        ];
+                    }
+                    if (cyc === '強風循環') {
+                        if (mkt === 'us') {
+                            return [
+                                { role: '打工', text: '只在強風循環操作，確認發生「一件事」', source: '美股 APP：打工型策略說明' }, // data/us_strategy_revision.md:70-71
+                                { role: '上班', text: '建議強風循環介入，只買下跌、成本距 5 日線 ≤ 10%', source: '美股 APP：上班型策略說明' }, // data/us_strategy_revision.md:72-73
+                                { role: '老闆', text: '全風度皆可，強風分 3–5 批、只買拉回', source: '美股 APP：老闆型策略說明' }, // data/us_strategy_revision.md:74
+                                { role: '成長', text: 'APP 沒有明確說明', source: '' }
+                            ];
+                        }
+                        return [
+                            { role: '打工', text: '強風－亂流循環勝率 > 60%（雙強風可積極）', source: '課程：打工型' }, // config/COURSE_RULES.md:98
+                            { role: '上班', text: '強風－亂流循環勝率 > 50%', source: '課程：上班族型' }, // config/COURSE_RULES.md:95-96
+                            { role: '老闆', text: '全風度皆可，強風分 2–3 筆（等待時間短）', source: '課程：老闆型' }, // config/COURSE_RULES.md:102
+                            { role: '成長', text: '強風亂流不適用（僅無風－陣風／崩盤適用）', source: '課程：成長型' } // config/COURSE_RULES.md:104
+                        ];
+                    }
+                    return [
+                        { role: '打工', text: 'APP 沒有明確說明', source: '' },
+                        { role: '上班', text: 'APP 沒有明確說明', source: '' },
+                        { role: '老闆', text: 'APP 沒有明確說明', source: '' },
+                        { role: '成長', text: 'APP 沒有明確說明', source: '' }
+                    ];
                 });
 
                 const windMismatch = computed(() => {
@@ -6014,14 +6705,21 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                 };
 
                 const renderWindChart = () => {
+                    if (!showWindDetails.value || currentTab.value !== 'WIND') return;
                     const canvas = document.getElementById('windChartCanvas');
                     if (!canvas) return;
+                    if (canvas.parentElement && canvas.parentElement.clientWidth === 0) {
+                        requestAnimationFrame(() => renderWindChart());
+                        return;
+                    }
                     if (windChartInstance) {
                         windChartInstance.destroy();
                         windChartInstance = null;
                     }
-                    const series = (windReport.value && Array.isArray(windReport.value.series_60d)) ? windReport.value.series_60d : [];
+                    const rep = activeWindReport.value;
+                    const series = (rep && Array.isArray(rep.series_60d)) ? rep.series_60d : [];
                     if (!series.length) return;
+                    const indexSeriesLabel = windMarket.value === 'us' ? '費半指數 (^SOX)' : '櫃買指數';
                     const labels = series.map(p => String(p.date || '').slice(5));
                     const idxData = series.map(p => p.index);
                     const ma20Data = series.map(p => p.ma20);
@@ -6031,7 +6729,7 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                             labels,
                             datasets: [
                                 {
-                                    label: '櫃買指數',
+                                    label: indexSeriesLabel,
                                     data: idxData,
                                     borderColor: '#1B2A4A',
                                     backgroundColor: 'rgba(27, 42, 74, 0.06)',
@@ -6097,33 +6795,276 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
 
                 const fetchWindDashboard = async (force = false) => {
                     if (windLoading.value) return;
-                    if (!force && windReport.value) {
+                    if (!force && windReport.value && windReportUs.value) {
                         fetchWindIntraday();
-                        if (currentTab.value === 'WIND') nextTick(() => renderWindChart());
+                        if (currentTab.value === 'WIND' && showWindDetails.value) nextTick(() => renderWindChart());
                         return;
                     }
                     windLoading.value = true;
                     try {
-                        const cloudWind = getWindIntradayEndpoint().replace('/wind_intraday.json', '/wind.json');
-                        const windUrl = isLocalEnv ? `${QUOTE_API_BASE}/api/wind` : cloudWind;
-                        const [r] = await Promise.all([
-                            windUrl ? fetch(windUrl).catch(() => null) : null,
+                        const intraEp = getWindIntradayEndpoint();
+                        const cloudTw = intraEp ? intraEp.replace('/wind_intraday.json', '/wind.json') : '';
+                        const cloudUs = intraEp ? intraEp.replace('/wind_intraday.json', '/wind_us.json') : '';
+                        const twUrl = isLocalEnv ? `${QUOTE_API_BASE}/api/wind` : cloudTw;
+                        const usUrl = isLocalEnv ? `${QUOTE_API_BASE}/api/wind?market=us` : cloudUs;
+                        const [rTw, rUs] = await Promise.all([
+                            twUrl ? fetch(twUrl).catch(() => null) : null,
+                            usUrl ? fetch(usUrl).catch(() => null) : null,
                             fetchWindIntraday(),
                         ]);
-                        if (r && r.ok) {
-                            const data = await r.json();
-                            windReport.value = data;
-                            if (data && (data.TW || data.US)) {
-                            appWindInfo.value = { TW: data.TW || null, US: data.US || null };
+                        if (rTw && rTw.ok) {
+                            const dataTw = await rTw.json();
+                            if (dataTw && typeof dataTw === 'object') {
+                                windReport.value = dataTw;
+                                if (dataTw.TW || dataTw.US) {
+                                    appWindInfo.value = { TW: dataTw.TW || null, US: dataTw.US || null };
+                                }
                             }
-                            if (currentTab.value === 'WIND') nextTick(() => renderWindChart());
-                        } else {
+                        } else if (force) {
                             windReport.value = null;
                         }
+                        if (rUs && rUs.ok) {
+                            const dataUs = await rUs.json();
+                            if (dataUs && typeof dataUs === 'object') {
+                                windReportUs.value = dataUs;
+                                if (!appWindInfo.value && (dataUs.TW || dataUs.US)) {
+                                    appWindInfo.value = { TW: dataUs.TW || null, US: dataUs.US || null };
+                                }
+                            }
+                        } else if (force) {
+                            windReportUs.value = null;
+                        }
+                        if (currentTab.value === 'WIND' && showWindDetails.value) {
+                            nextTick(() => renderWindChart());
+                        }
                     } catch {
-                        windReport.value = null;
+                        if (force) {
+                            windReport.value = null;
+                            windReportUs.value = null;
+                        }
                     } finally {
                         windLoading.value = false;
+                    }
+                };
+
+                // --- APP 真實榜單篩選器（P3：台美股切換・人格分頁・策略卡・本機帳本比對） ---
+                const appListsData = ref(null);
+                const appListsLoading = ref(false);
+                const appListMarket = ref(getDefaultActiveMarket());
+                const appListPersona = ref('打工型');
+                const expandedAppStrategies = ref({});
+                const expandedAppDropped = ref({});
+                const expandedAppStockKey = ref('');
+                const showCourseScreener = ref(false);
+
+                const getActiveCalendarOverride = () => {
+                    const twCal = appListsData.value?.tw;
+                    const usCal = appListsData.value?.us;
+                    if (!twCal && !usCal) return null;
+                    return {
+                        tw_holidays: Array.isArray(twCal?.holidays) ? twCal.holidays : [],
+                        us_holidays: Array.isArray(usCal?.holidays) ? usCal.holidays : [],
+                        us_early_close_dates: Array.isArray(usCal?.early_close_dates) ? usCal.early_close_dates : []
+                    };
+                };
+
+                const normalizeAppPersona = (raw, mkt) => {
+                    const s = String(raw || '').trim();
+                    if (s === '上班型' || s === '上班族型') return '上班族型';
+                    if (mkt === 'us' && (s === '退休型' || s === '排行榜' || s === '被動退休型')) return '成長型';
+                    return s || '老闆型';
+                };
+
+                const activeAppListMarket = computed(() => {
+                    const mkt = appListMarket.value || 'tw';
+                    return appListsData.value?.[mkt] || null;
+                });
+
+                const appListHasData = computed(() => {
+                    const d = activeAppListMarket.value;
+                    return Boolean(d && d.scanned_at && Array.isArray(d.strategies) && d.strategies.length > 0);
+                });
+
+                const appListFreshness = computed(() => (
+                    computeScanFreshness(
+                        appListMarket.value || 'tw',
+                        activeAppListMarket.value?.scanned_at || '',
+                        new Date(),
+                        getActiveCalendarOverride()
+                    )
+                ));
+
+                const appListNormalizedStrategies = computed(() => {
+                    const mkt = appListMarket.value || 'tw';
+                    const raw = activeAppListMarket.value?.strategies;
+                    if (!Array.isArray(raw)) return [];
+                    return raw.map(s => ({
+                        ...s,
+                        persona: normalizeAppPersona(s.persona, mkt),
+                        items: Array.isArray(s.items) ? s.items : [],
+                        dropped: Array.isArray(s.dropped) ? s.dropped : [],
+                        count: Number(s.count ?? (Array.isArray(s.items) ? s.items.length : 0))
+                    }));
+                });
+
+                const APP_PERSONA_TABS = [
+                    { key: '打工型', label: '打工' },
+                    { key: '上班族型', label: '上班' },
+                    { key: '老闆型', label: '老闆' },
+                    { key: '成長型', label: '成長' }
+                ];
+
+                // 沒有掃描紀錄與「確認是空榜單」不同，不可顯示成 0 檔
+                const appListIsNoData = (s) => !s.items.length && !['ok', 'partial', 'empty'].includes(s.status);
+
+                const appListPersonaTabs = computed(() => {
+                    const list = appListNormalizedStrategies.value;
+                    return APP_PERSONA_TABS.map(tab => {
+                        const mine = list.filter(s => s.persona === tab.key);
+                        const syms = new Set();
+                        mine.forEach(s => s.items.forEach(it => { if (it.symbol) syms.add(it.symbol); }));
+                        const hasPartial = mine.some(s => s.status === 'partial');
+                        const noData = mine.length > 0 && mine.every(appListIsNoData);
+                        return { ...tab, count: syms.size, hasPartial, noData };
+                    });
+                });
+
+                const appListVisibleStrategies = computed(() => (
+                    appListNormalizedStrategies.value.filter(s => s.persona === appListPersona.value)
+                ));
+
+                const appListSymbolStrategyMap = computed(() => {
+                    const map = {};
+                    appListNormalizedStrategies.value.forEach(s => {
+                        s.items.forEach(it => {
+                            const sym = String(it.symbol || '').trim().toUpperCase();
+                            if (!sym) return;
+                            if (!map[sym]) map[sym] = [];
+                            if (!map[sym].includes(s.name)) map[sym].push(s.name);
+                        });
+                    });
+                    return map;
+                });
+
+                const getAppSymbolStrategies = (symbol) => {
+                    const sym = String(symbol || '').trim().toUpperCase();
+                    return appListSymbolStrategyMap.value[sym] || [];
+                };
+
+                const activeHoldingsLookup = computed(() => {
+                    const out = { tw: {}, us: {} };
+                    (records.value || []).forEach(r => {
+                        if (!r || r.status !== '飛行中' || !r.stock) return;
+                        const mkt = ['US', 'USD'].includes(String(r.market || 'TW').toUpperCase()) ? 'us' : 'tw';
+                        const raw = String(r.stock).trim().replace(/^\$/, '').trim();
+                        const upper = raw.toUpperCase();
+                        let sym = upper;
+                        if (mkt === 'tw') {
+                            const m = upper.match(/(?<![0-9A-Z])(00\d{2,4}[A-Z]?|[1-9]\d{3})(?![0-9A-Z])/);
+                            if (m) sym = m[1];
+                        } else {
+                            const m = upper.match(/(?<![0-9A-Z])([A-Z]{1,5}(?:\.[A-Z])?)(?![0-9A-Z])/);
+                            if (m) sym = m[1];
+                        }
+                        const shares = Number(r.shares || 0);
+                        const buyPx = Number(r.buy_price || 0);
+                        const keys = [sym];
+                        const cleanName = raw.replace(/[\s\*＊]+/g, '').toUpperCase();
+                        if (cleanName && cleanName !== sym) keys.push(cleanName);
+                        keys.forEach(k => {
+                            if (!out[mkt][k]) out[mkt][k] = { shares: 0, costSum: 0 };
+                            out[mkt][k].shares += shares;
+                            out[mkt][k].costSum += shares * buyPx;
+                        });
+                    });
+                    return out;
+                });
+
+                const getLocalHoldingMatch = (mkt, symbol, name = '') => {
+                    const bucket = activeHoldingsLookup.value[mkt === 'us' ? 'us' : 'tw'] || {};
+                    const symKey = String(symbol || '').trim().replace(/^\$/, '').toUpperCase();
+                    const nameKey = String(name || '').replace(/[\s\*＊]+/g, '').toUpperCase();
+                    const hit = bucket[symKey] || (nameKey ? bucket[nameKey] : null);
+                    if (!hit || hit.shares <= 0) return { held: false, shares: 0, avgCost: 0 };
+                    return { held: true, shares: hit.shares, avgCost: hit.costSum / hit.shares };
+                };
+
+                const formatAppItemPrice = (val, mkt) => {
+                    if (val === null || val === undefined || val === '' || Number.isNaN(Number(val))) return '—';
+                    const n = Number(val);
+                    return mkt === 'us' ? ('$' + n.toFixed(2)) : n.toFixed(2);
+                };
+
+                const isAppStrategyExpanded = (stratName) => Boolean(expandedAppStrategies.value[`${appListMarket.value}:${stratName}`]);
+                const toggleAppStrategyExpand = (stratName) => {
+                    const k = `${appListMarket.value}:${stratName}`;
+                    expandedAppStrategies.value[k] = !expandedAppStrategies.value[k];
+                };
+                const getVisibleStrategyItems = (strat) => {
+                    const list = Array.isArray(strat.items) ? strat.items : [];
+                    return isAppStrategyExpanded(strat.name) ? list : list.slice(0, 5);
+                };
+                const isAppDroppedExpanded = (stratName) => Boolean(expandedAppDropped.value[`${appListMarket.value}:${stratName}`]);
+                const toggleAppDroppedExpand = (stratName) => {
+                    const k = `${appListMarket.value}:${stratName}`;
+                    expandedAppDropped.value[k] = !expandedAppDropped.value[k];
+                };
+                const isAppStockDetailExpanded = (stratName, symbol) => (
+                    expandedAppStockKey.value === `${appListMarket.value}:${stratName}:${symbol}`
+                );
+                const toggleAppStockDetail = (stratName, symbol) => {
+                    const k = `${appListMarket.value}:${stratName}:${symbol}`;
+                    expandedAppStockKey.value = expandedAppStockKey.value === k ? '' : k;
+                };
+                const setAppListMarket = (mkt) => {
+                    appListMarket.value = mkt === 'us' ? 'us' : 'tw';
+                    expandedAppStockKey.value = '';
+                };
+                const toggleCourseScreener = () => {
+                    showCourseScreener.value = !showCourseScreener.value;
+                    if (showCourseScreener.value && isLocalEnv && !screenerReport.value) {
+                        fetchScreenerData(screenerUniverse.value, true);
+                    }
+                };
+
+                const fetchAppLists = async (force = false) => {
+                    if (appListsLoading.value) return;
+                    if (!force && appListsData.value) return;
+                    appListsLoading.value = true;
+                    try {
+                        let localData = null;
+                        let remoteData = null;
+                        if (isLocalEnv) {
+                            try {
+                                const lr = await fetch(`${QUOTE_API_BASE}/api/app-lists`);
+                                if (lr.ok) localData = await lr.json();
+                            } catch {}
+                        }
+                        const intraEp = getWindIntradayEndpoint();
+                        if (intraEp) {
+                            try {
+                                const fr = await fetch(intraEp.replace('/wind_intraday.json', '/app_lists.json'));
+                                if (fr.ok) {
+                                    const j = await fr.json();
+                                    if (j && typeof j === 'object' && (j.tw || j.us)) remoteData = j;
+                                }
+                            } catch {}
+                        }
+                        const lTs = parseSyncTs(localData?.updated_at);
+                        const rTs = parseSyncTs(remoteData?.updated_at);
+                        const hasLocalAny = Boolean(localData?.tw?.scanned_at || localData?.us?.scanned_at);
+                        const hasRemoteAny = Boolean(remoteData?.tw?.scanned_at || remoteData?.us?.scanned_at);
+                        if (hasRemoteAny && (!hasLocalAny || rTs > lTs)) {
+                            appListsData.value = remoteData;
+                        } else if (hasLocalAny) {
+                            appListsData.value = localData;
+                        } else {
+                            appListsData.value = localData || remoteData || null;
+                        }
+                    } catch {
+                        if (force) appListsData.value = null;
+                    } finally {
+                        appListsLoading.value = false;
                     }
                 };
 
@@ -6284,9 +7225,13 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     editingCapital.value = false;
                     if (tab === 'WIND') {
                         fetchWindDashboard(false);
-                        nextTick(() => renderWindChart());
+                        fetchAppLists(false);
+                        if (showWindDetails.value) nextTick(() => renderWindChart());
                     } else if (tab === 'SCREENER') {
-                        if (!screenerReport.value) fetchScreenerData(screenerUniverse.value, true);
+                        fetchAppLists(false);
+                        if (showCourseScreener.value && isLocalEnv && !screenerReport.value) {
+                            fetchScreenerData(screenerUniverse.value, true);
+                        }
                     }
                 });
 
@@ -6595,7 +7540,8 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     exportBackupJson, handleJsonFileUpload, executeImport, copyOldMigrationScript, openSyncModal, saveFbSettings, firebaseSyncAction, reloadFromLocalServer, saveData,
                     localServerStatus, cloudSyncStatus, storageBadgeText, editingCapital, isRefreshingPrices, autoRefreshEnabled, priceUpdatedAt, priceStatusMessage, refreshAllPrices, toggleAutoRefresh,
                     isLocalEnv, aiFundState, aiFundMarket, aiFundView, aiFundLoading, aiFundRunning, aiFundStatusMsg, aiFundHistoryStatus, showArchivedAccounts, aiFundActiveGroups, aiFundViewOptions, aiGroupLabel, aiGroupShortLabel, aiGroupColor, aiFundGroupCards, aiFundArchivedCards, aiReportGroups, aiFundPositions, aiFundReports, aiFundTrades, aiFundStats, aiFundTradesGrouped, isTradeNodeExpanded, toggleTradeNode, setAllTradeNodes, aiPersonaLabel, aiSourceLabel, windRegimeLabel, reportSessionLabel, showStrategyChangelog, strategyChangelogText, toggleStrategyChangelog, igPreview, prepareIGExport, igSwitchSet, copyIGText, downloadIGImages, loadAIFundState, runAIFundNow, toggleAIReport, isAIReportExpanded, aiFundReportsGrouped, isReportNodeExpanded, toggleReportNode, setAllReportNodes,
-                    windReport, windLoading, windIntraday, windCompareRows, windIntradayMarket, windIntradayAppEvents, windIntradayFreeEvents, windIntradayTwCount, windIntradayUsCount, normalizeWindShortLabel, windCourseShortLabel, windAppShortLabel, windAppSummary, windMismatch, getWindBannerClass, formatFixed, formatSigned, formatSignedPct, getSignedColorClass, fetchWindDashboard, fetchWindIntraday,
+                    windMarket, setWindMarket, showWindDetails, toggleWindDetails, activeWindReport, windReport, windReportUs, windMainCard, windPrincipleRows, windLoading, windIntraday, windCompareRows, windIntradayMarket, windIntradayAppEvents, windIntradayFreeEvents, windIntradayTwCount, windIntradayUsCount, normalizeWindShortLabel, windCourseShortLabel, windAppShortLabel, windAppSummary, windMismatch, getWindBannerClass, formatFixed, formatSigned, formatSignedPct, getSignedColorClass, fetchWindDashboard, fetchWindIntraday,
+                    appListsData, appListsLoading, appListMarket, setAppListMarket, appListPersona, activeAppListMarket, appListHasData, appListFreshness, appListIsNoData, appListPersonaTabs, appListVisibleStrategies, getAppSymbolStrategies, getLocalHoldingMatch, formatAppItemPrice, formatMonthDayTime, isAppStrategyExpanded, toggleAppStrategyExpand, getVisibleStrategyItems, isAppDroppedExpanded, toggleAppDroppedExpand, isAppStockDetailExpanded, toggleAppStockDetail, fetchAppLists, showCourseScreener, toggleCourseScreener,
                     screenerUniverseOptions, screenerUniverse, screenerUniverseLabel, screenerPersona, screenerPersonaOptions, screenerStrategy, screenerVisibleStrategies, screenerReport, screenerLoading, isOfficeWorkerSelected, screenerSortLabel, screenerRows, getScreenerStrategyCount, formatScreenerNote, fetchScreenerData,
                     getRecordAdvice, getGroupAdvice, getAdviceBadgeClass, quoteTag, groupQuoteTag, priceDay, tabWind
                 };
