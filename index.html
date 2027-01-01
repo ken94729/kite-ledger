@@ -357,6 +357,11 @@
                                 <svg class="jp-ico jp-ico-sm"><use href="#ico-alert"></use></svg>
                                 <span>資料已過期</span>
                             </span>
+                            <span v-else-if="windMainCard.phaseBadge"
+                                  :class="windMainCard.isClosePhase ? 'bg-[#EEF3FA] text-[#1B2A4A] border-[#BAC8E0]' : 'bg-[#F2F8F5] text-[#2B7A54] border-[#BFE2D1]'"
+                                  class="font-num text-[11px] font-bold px-2.5 py-0.5 rounded-full border whitespace-nowrap">
+                                {{ windMainCard.phaseBadge }}
+                            </span>
                             <span v-else-if="windMainCard.freshness.state === 'closed'"
                                   class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#FAF8F4] text-[#5B636E] border border-[#E6E1D6] whitespace-nowrap">
                                 {{ windMainCard.freshness.badge }}
@@ -385,8 +390,9 @@
                                 <div class="font-serif-jp text-[1.75rem] sm:text-4xl font-black tracking-wider leading-tight">
                                     {{ windMainCard.displayCycle || '未知' }}
                                 </div>
-                                <div class="text-xs opacity-85 flex items-center gap-2 flex-wrap">
-                                    <span class="font-num whitespace-nowrap">資料時間：{{ windMainCard.dataTimeText }}</span>
+                                <div class="text-xs opacity-85 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap">
+                                    <span class="whitespace-nowrap">資料時間：</span>
+                                    <span class="font-num whitespace-nowrap">{{ windMainCard.dataTimeText }}</span>
                                     <span v-if="windMainCard.freshness.state === 'stale'" class="font-bold underline">（盤中逾 60 分鐘未更新，保留前次數字）</span>
                                 </div>
                             </div>
@@ -723,20 +729,20 @@
                 <!-- 1. 頂部台美股切換 ＋ 掃描時間／過期／休市狀態 -->
                 <section class="washi-card p-4 sm:p-6 space-y-3">
                     <div class="flex items-center justify-between gap-2 flex-wrap">
-                        <div class="inline-flex bg-[#EFECE4] p-1 rounded-xl border border-[#E6E1D6] text-xs sm:text-sm">
+                        <div class="inline-flex bg-[#EFECE4] p-1 rounded-xl border border-[#E6E1D6] text-xs sm:text-sm shrink-0">
                             <button @click="setAppListMarket('tw')"
                                     :class="appListMarket === 'tw' ? 'bg-[#1B2A4A] text-white font-bold shadow-sm' : 'text-[#5B636E] hover:text-[#1B2A4A]'"
-                                    class="px-4 py-2 rounded-lg cursor-pointer transition-all whitespace-nowrap">
+                                    class="px-3 sm:px-4 py-2 rounded-lg cursor-pointer transition-all whitespace-nowrap">
                                 台股 TW
                             </button>
                             <button @click="setAppListMarket('us')"
                                     :class="appListMarket === 'us' ? 'bg-[#1B2A4A] text-white font-bold shadow-sm' : 'text-[#5B636E] hover:text-[#1B2A4A]'"
-                                    class="px-4 py-2 rounded-lg cursor-pointer transition-all whitespace-nowrap">
+                                    class="px-3 sm:px-4 py-2 rounded-lg cursor-pointer transition-all whitespace-nowrap">
                                 美股 US
                             </button>
                         </div>
                         <button @click="fetchAppLists(true)" :disabled="appListsLoading"
-                                class="px-3 py-2 rounded-lg bg-[#FAF8F4] hover:bg-[#EFECE4] text-[#1B2A4A] border border-[#DDD6C7] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap">
+                                class="px-2.5 sm:px-3 py-2 rounded-lg bg-[#FAF8F4] hover:bg-[#EFECE4] text-[#1B2A4A] border border-[#DDD6C7] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
                             <svg class="jp-ico jp-ico-sm" :class="appListsLoading ? 'animate-spin' : ''"><use href="#ico-refresh"></use></svg>
                             <span>{{ appListsLoading ? '載入中…' : '重新載入' }}</span>
                         </button>
@@ -744,8 +750,9 @@
 
                     <div class="flex items-center justify-between gap-2 flex-wrap pt-2 border-t border-[#EAE5DA]">
                         <div class="text-xs sm:text-sm font-bold text-[#1B2A4A] min-w-0">
-                            <span v-if="activeAppListMarket && activeAppListMarket.scanned_at" class="font-num">
-                                APP 榜單，{{ formatMonthDayTime(activeAppListMarket.scanned_at) }} 掃描
+                            <span v-if="activeAppListMarket && activeAppListMarket.scanned_at" class="inline-flex items-center flex-wrap gap-x-1">
+                                <span class="whitespace-nowrap">APP 榜單，</span>
+                                <span class="font-num whitespace-nowrap">{{ appListTimeLabel }}</span>
                             </span>
                             <span v-else>APP 榜單（尚無掃描時間）</span>
                         </div>
@@ -754,12 +761,16 @@
                             <svg class="jp-ico jp-ico-sm"><use href="#ico-alert"></use></svg>
                             <span>資料已過期</span>
                         </span>
+                        <span v-else-if="isClosePhase(appListPhase) && activeAppListMarket && activeAppListMarket.scanned_at"
+                              class="font-num text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EEF3FA] text-[#1B2A4A] border border-[#BAC8E0] whitespace-nowrap">
+                            {{ appListTimeLabel }}
+                        </span>
                         <span v-else-if="appListFreshness.state === 'closed'"
-                              class="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#FAF8F4] text-[#5B636E] border border-[#E6E1D6] whitespace-nowrap">
+                              class="font-num text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#FAF8F4] text-[#5B636E] border border-[#E6E1D6] whitespace-nowrap">
                             {{ appListFreshness.badge }}
                         </span>
                         <span v-else-if="appListFreshness.state === 'fresh'"
-                              class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#F2F8F5] text-[#2B7A54] border border-[#BFE2D1] whitespace-nowrap">
+                              class="font-num text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#F2F8F5] text-[#2B7A54] border border-[#BFE2D1] whitespace-nowrap">
                             盤中最新
                         </span>
                     </div>
@@ -6280,6 +6291,21 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     return s.slice(0, 16);
                 };
 
+                const APP_PHASE_PRIORITY = { intraday: 0, close: 1, confirm: 2 };
+                const normalizeAppListPhase = (raw) => {
+                    const p = String(raw || '').trim().toLowerCase();
+                    return (p === 'close' || p === 'confirm') ? p : 'intraday';
+                };
+                const isClosePhase = (raw) => {
+                    const p = normalizeAppListPhase(raw);
+                    return p === 'close' || p === 'confirm';
+                };
+                const formatPhaseTimeLabel = (phase, ts) => {
+                    const fmt = formatMonthDayTime(ts);
+                    const prefix = isClosePhase(phase) ? '收盤名單' : '盤中';
+                    return fmt ? `${prefix}，${fmt}` : prefix;
+                };
+
                 const computeScanFreshness = (mkt, scannedAt, now = new Date(), overrideCal = null) => {
                     const open = isMarketOpenNow(mkt, now, overrideCal);
                     if (!scannedAt) {
@@ -6332,20 +6358,39 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     const rows = windCompare.value && windCompare.value[windMarket.value || 'tw'];
                     return Array.isArray(rows) ? rows : [];
                 });
-                // 全站唯一的風度來源：每日對照最新一列，APP 有讀到就用 APP，否則用程式計算
+                // 全站唯一的風度來源：每日對照最新一列，並比對 app_lists 的盤後收盤／確認版（confirm > close > 盤中）
                 const marketWind = (mkt) => {
                     const key = String(mkt || '').toLowerCase();
                     const rows = windCompare.value && windCompare.value[key];
                     const r = Array.isArray(rows) && rows.length ? rows[0] : null;
-                    if (!r) return null;
-                    const st = windCompare.value[`${key}_status`] || {};
+                    const listMkt = appListsData.value?.[key] || null;
+                    const listWind = listMkt?.app_wind || null;
+                    const listParsed = listWind?.summary ? extractWindSummaryParts(listWind.summary, key) : null;
+                    if (!r && !(listParsed && listParsed.primary)) return null;
+                    const st = (windCompare.value && windCompare.value[`${key}_status`]) || {};
+                    let appCycle = r?.app_cycle || '';
+                    let appDaily = r?.app_daily_wind || '';
+                    const rowDate = r?.date || '';
+                    const rowPhase = normalizeAppListPhase(r?.app_phase);
+                    if (listParsed && listParsed.primary) {
+                        const lDate = listWind.trading_day || listMkt?.trading_day || '';
+                        const lPhase = normalizeAppListPhase(listWind.phase || listMkt?.phase);
+                        const listBeatsRow = !appCycle
+                            || (lDate && (!rowDate || lDate > rowDate))
+                            || (lDate === rowDate && APP_PHASE_PRIORITY[lPhase] >= APP_PHASE_PRIORITY[rowPhase]);
+                        if (listBeatsRow) {
+                            appCycle = listParsed.primary;
+                            appDaily = listParsed.daily || appDaily;
+                        }
+                    }
                     return {
-                        cycle: r.app_cycle || r.calc_cycle,
-                        cycleSource: r.app_cycle ? 'APP' : '程式',
-                        daily: r.app_daily_wind || r.calc_daily_wind || '',
-                        dailySource: r.app_daily_wind ? 'APP' : '程式',
-                        date: r.date, status: r.status,
-                        cap: r.max_exposure_pct, capNew: r.cycle_exposure_pct,
+                        cycle: appCycle || r?.calc_cycle || '',
+                        cycleSource: appCycle ? 'APP' : '程式',
+                        daily: appDaily || r?.calc_daily_wind || '',
+                        dailySource: appDaily ? 'APP' : '程式',
+                        date: r?.date || listWind?.trading_day || listMkt?.trading_day || '',
+                        status: r?.status || (isClosePhase(listWind?.phase || listMkt?.phase) ? '收盤' : '盤中'),
+                        cap: r?.max_exposure_pct, capNew: r?.cycle_exposure_pct,
                         noLive: st.ok === false,
                         validAt: String(st.last_valid_at || '').slice(0, 16).replace('T', ' ')
                     };
@@ -6506,29 +6551,67 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     const rep = activeWindReport.value;
                     const latestRow = windCompareRows.value[0] || null;
                     const intraApp = windIntraday.value?.[mkt]?.latest_app || null;
+                    const listMkt = appListsData.value?.[mkt] || null;
+                    const listWind = listMkt?.app_wind || null;
+                    const listParsed = listWind?.summary ? extractWindSummaryParts(listWind.summary, mkt) : { primary: '', secondary: '', daily: '', fearGreed: '' };
                     const parsedSum = extractWindSummaryParts(windRawAppSummary.value, mkt);
                     const usParsed = extractWindSummaryParts(
-                        (windIntraday.value?.us?.latest_app?.summary || appWindInfo.value?.US?.summary || windReportUs.value?.US?.summary || windReport.value?.US?.summary || ''),
+                        (appListsData.value?.us?.app_wind?.summary || windIntraday.value?.us?.latest_app?.summary || appWindInfo.value?.US?.summary || windReportUs.value?.US?.summary || windReport.value?.US?.summary || ''),
                         'us'
                     );
 
-                    // Priority for APP cycle: same-day compare row -> intraday latest_app -> summary -> latest compare row with app_cycle
+                    // Priority for APP cycle: newer trading_day wins; same day confirm > close > intraday.
+                    const candidates = [];
+                    if (latestRow && latestRow.app_cycle) {
+                        candidates.push({
+                            cycle: canonicalCycleLabel(latestRow.app_cycle),
+                            daily: latestRow.app_daily_wind || '',
+                            readAt: latestRow.app_read_at || '',
+                            phase: normalizeAppListPhase(latestRow.app_phase),
+                            tradingDay: String(latestRow.date || '')
+                        });
+                    }
+                    if (listParsed.primary) {
+                        candidates.push({
+                            cycle: listParsed.primary,
+                            daily: listParsed.daily || '',
+                            readAt: listWind?.scanned_at || listMkt?.scanned_at || '',
+                            phase: normalizeAppListPhase(listWind?.phase || listMkt?.phase),
+                            tradingDay: String(listWind?.trading_day || listMkt?.trading_day || '')
+                        });
+                    }
+                    candidates.sort((a, b) => {
+                        if (a.tradingDay !== b.tradingDay) return a.tradingDay < b.tradingDay ? -1 : 1;
+                        const pa = APP_PHASE_PRIORITY[a.phase] ?? 0;
+                        const pb = APP_PHASE_PRIORITY[b.phase] ?? 0;
+                        if (pa !== pb) return pa - pb;
+                        return String(a.readAt || '').localeCompare(String(b.readAt || ''));
+                    });
+
                     let appCycle = '';
                     let appDaily = '';
                     let appReadAt = '';
+                    let appPhase = 'intraday';
 
-                    if (latestRow && latestRow.app_cycle) {
-                        appCycle = canonicalCycleLabel(latestRow.app_cycle);
-                        appDaily = latestRow.app_daily_wind || '';
-                        appReadAt = latestRow.app_read_at || '';
+                    if (candidates.length) {
+                        const best = candidates[candidates.length - 1];
+                        appCycle = best.cycle;
+                        appDaily = best.daily;
+                        appReadAt = best.readAt;
+                        appPhase = best.phase;
                     }
                     if (!appCycle && intraApp && intraApp.label) {
                         appCycle = canonicalCycleLabel(intraApp.label);
                         appDaily = appDaily || intraApp.daily_wind || '';
                         appReadAt = appReadAt || intraApp.timestamp || '';
+                        appPhase = 'intraday';
                     }
                     if (!appCycle && parsedSum.primary) {
                         appCycle = parsedSum.primary;
+                        if (listMkt && !appReadAt) {
+                            appReadAt = listMkt.scanned_at || '';
+                            appPhase = normalizeAppListPhase(listMkt.phase);
+                        }
                     }
                     if (!appDaily && parsedSum.daily) {
                         appDaily = parsedSum.daily;
@@ -6537,6 +6620,7 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                         appCycle = canonicalCycleLabel(windSameDayApp.value.app_cycle);
                         appDaily = appDaily || windSameDayApp.value.app_daily_wind || '';
                         appReadAt = appReadAt || windSameDayApp.value.app_read_at || '';
+                        appPhase = normalizeAppListPhase(windSameDayApp.value.app_phase);
                     }
 
                     const calcCycle = rep ? canonicalCycleLabel(rep.label || rep.regime) : (latestRow?.calc_cycle ? canonicalCycleLabel(latestRow.calc_cycle) : '');
@@ -6559,13 +6643,17 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                         normalizeWindShortLabel(exposureBasisLabel) !== normalizeWindShortLabel(displayCycle)
                     );
 
-                    const scanTs = appReadAt || intraApp?.timestamp || appListsData.value?.[mkt]?.scanned_at || '';
+                    const scanTs = appReadAt || intraApp?.timestamp || listMkt?.scanned_at || '';
+                    const resolvedPhase = normalizeAppListPhase(
+                        appReadAt ? appPhase : (listMkt?.phase || appPhase)
+                    );
                     const calOverride = getActiveCalendarOverride();
                     const freshness = computeScanFreshness(mkt, scanTs, new Date(), calOverride);
 
-                    const dataTimeText = scanTs
-                        ? formatMonthDayTime(scanTs)
-                        : (rep?.date ? `${rep.date} 收盤` : (latestRow?.date ? `${latestRow.date} 收盤` : '無時間資訊'));
+                    const phaseTimeText = scanTs ? formatPhaseTimeLabel(resolvedPhase, scanTs) : '';
+                    const dataTimeText = phaseTimeText
+                        || (rep?.date ? `${rep.date} 收盤` : (latestRow?.date ? `${latestRow.date} 收盤` : '無時間資訊'));
+                    const phaseBadge = (!isProgramFallback && phaseTimeText) ? phaseTimeText : '';
 
                     const hasAnyData = Boolean(displayCycle || rep || latestRow);
                     const emptyReason = isLocalEnv
@@ -6587,8 +6675,11 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                         exposureBasisLabel,
                         exposureBasisDiffers,
                         dataTimeText,
+                        phaseBadge,
+                        appPhase: resolvedPhase,
+                        isClosePhase: isClosePhase(resolvedPhase),
                         freshness,
-                        secondaryCycle: parsedSum.secondary || '',
+                        secondaryCycle: listParsed.secondary || parsedSum.secondary || '',
                         fearGreedText: usParsed.fearGreed || ''
                     };
                 });
@@ -6811,6 +6902,7 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                             twUrl ? fetch(twUrl).catch(() => null) : null,
                             usUrl ? fetch(usUrl).catch(() => null) : null,
                             fetchWindIntraday(),
+                            fetchAppLists(force),
                         ]);
                         if (rTw && rTw.ok) {
                             const dataTw = await rTw.json();
@@ -6892,6 +6984,14 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                         new Date(),
                         getActiveCalendarOverride()
                     )
+                ));
+
+                const appListPhase = computed(() => (
+                    normalizeAppListPhase(activeAppListMarket.value?.phase)
+                ));
+
+                const appListTimeLabel = computed(() => (
+                    formatPhaseTimeLabel(appListPhase.value, activeAppListMarket.value?.scanned_at || '')
                 ));
 
                 const appListNormalizedStrategies = computed(() => {
@@ -7541,7 +7641,7 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     localServerStatus, cloudSyncStatus, storageBadgeText, editingCapital, isRefreshingPrices, autoRefreshEnabled, priceUpdatedAt, priceStatusMessage, refreshAllPrices, toggleAutoRefresh,
                     isLocalEnv, aiFundState, aiFundMarket, aiFundView, aiFundLoading, aiFundRunning, aiFundStatusMsg, aiFundHistoryStatus, showArchivedAccounts, aiFundActiveGroups, aiFundViewOptions, aiGroupLabel, aiGroupShortLabel, aiGroupColor, aiFundGroupCards, aiFundArchivedCards, aiReportGroups, aiFundPositions, aiFundReports, aiFundTrades, aiFundStats, aiFundTradesGrouped, isTradeNodeExpanded, toggleTradeNode, setAllTradeNodes, aiPersonaLabel, aiSourceLabel, windRegimeLabel, reportSessionLabel, showStrategyChangelog, strategyChangelogText, toggleStrategyChangelog, igPreview, prepareIGExport, igSwitchSet, copyIGText, downloadIGImages, loadAIFundState, runAIFundNow, toggleAIReport, isAIReportExpanded, aiFundReportsGrouped, isReportNodeExpanded, toggleReportNode, setAllReportNodes,
                     windMarket, setWindMarket, showWindDetails, toggleWindDetails, activeWindReport, windReport, windReportUs, windMainCard, windPrincipleRows, windLoading, windIntraday, windCompareRows, windIntradayMarket, windIntradayAppEvents, windIntradayFreeEvents, windIntradayTwCount, windIntradayUsCount, normalizeWindShortLabel, windCourseShortLabel, windAppShortLabel, windAppSummary, windMismatch, getWindBannerClass, formatFixed, formatSigned, formatSignedPct, getSignedColorClass, fetchWindDashboard, fetchWindIntraday,
-                    appListsData, appListsLoading, appListMarket, setAppListMarket, appListPersona, activeAppListMarket, appListHasData, appListFreshness, appListIsNoData, appListPersonaTabs, appListVisibleStrategies, getAppSymbolStrategies, getLocalHoldingMatch, formatAppItemPrice, formatMonthDayTime, isAppStrategyExpanded, toggleAppStrategyExpand, getVisibleStrategyItems, isAppDroppedExpanded, toggleAppDroppedExpand, isAppStockDetailExpanded, toggleAppStockDetail, fetchAppLists, showCourseScreener, toggleCourseScreener,
+                    appListsData, appListsLoading, appListMarket, setAppListMarket, appListPersona, activeAppListMarket, appListHasData, appListFreshness, appListPhase, appListTimeLabel, isClosePhase, normalizeAppListPhase, formatPhaseTimeLabel, appListIsNoData, appListPersonaTabs, appListVisibleStrategies, getAppSymbolStrategies, getLocalHoldingMatch, formatAppItemPrice, formatMonthDayTime, isAppStrategyExpanded, toggleAppStrategyExpand, getVisibleStrategyItems, isAppDroppedExpanded, toggleAppDroppedExpand, isAppStockDetailExpanded, toggleAppStockDetail, fetchAppLists, showCourseScreener, toggleCourseScreener,
                     screenerUniverseOptions, screenerUniverse, screenerUniverseLabel, screenerPersona, screenerPersonaOptions, screenerStrategy, screenerVisibleStrategies, screenerReport, screenerLoading, isOfficeWorkerSelected, screenerSortLabel, screenerRows, getScreenerStrategyCount, formatScreenerNote, fetchScreenerData,
                     getRecordAdvice, getGroupAdvice, getAdviceBadgeClass, quoteTag, groupQuoteTag, priceDay, tabWind
                 };
