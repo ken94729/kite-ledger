@@ -390,7 +390,7 @@
                                 <div class="font-serif-jp text-[1.75rem] sm:text-4xl font-black tracking-wider leading-tight">
                                     {{ windMainCard.displayCycle || '未知' }}
                                 </div>
-                                <div class="text-xs opacity-85 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap">
+                                <div v-if="windMainCard.freshness.state === 'stale' || windMainCard.dataTimeText !== windMainCard.phaseBadge" class="text-xs opacity-85 flex items-center gap-x-1.5 gap-y-0.5 flex-wrap">
                                     <span class="whitespace-nowrap">資料時間：</span>
                                     <span class="font-num whitespace-nowrap">{{ windMainCard.dataTimeText }}</span>
                                     <span v-if="windMainCard.freshness.state === 'stale'" class="font-bold underline">（盤中逾 60 分鐘未更新，保留前次數字）</span>
@@ -407,16 +407,10 @@
                                             {{ windMainCard.exposureCap != null ? (windMainCard.exposureCap + '%') : '-' }}
                                         </span>
                                     </div>
-                                    <div v-if="windMainCard.cycleExposureCap != null && windMainCard.cycleExposureCap !== windMainCard.exposureCap"
-                                         class="font-num text-xs text-[#68707A] whitespace-nowrap">
-                                        新算法 {{ windMainCard.cycleExposureCap }}%（未採用）
-                                    </div>
                                 </div>
                                 <div class="space-y-0.5 text-[11px] text-[#68707A]">
-                                    <div v-if="windMainCard.exposureBasisLabel"
-                                         :class="windMainCard.exposureBasisDiffers ? 'text-[#9A7434] font-bold' : ''"
-                                         class="font-num">
-                                        依程式{{ windMainCard.exposureBasisDateShort ? (' ' + windMainCard.exposureBasisDateShort + ' ') : '' }}收盤判定：{{ windMainCard.exposureBasisLabel }}
+                                    <div v-if="windMainCard.exposureCap != null">
+                                        依{{ windMainCard.isProgramFallback ? '程式' : ' APP ' }}循環：{{ windMainCard.displayCycle }}，AI 帳戶同此上限
                                     </div>
                                     <div>上限不等於要買滿</div>
                                 </div>
@@ -549,12 +543,9 @@
                             <!-- 新舊算法水位 + 加權／納斯達克 + 恐懼貪婪 -->
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 <div class="p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] space-y-1">
-                                    <div class="text-[11px] font-bold text-[#68707A]">新舊算法對照</div>
-                                    <div class="font-num text-sm font-bold text-[#1B2A4A] whitespace-nowrap">
-                                        現行上限 {{ windMainCard.exposureCap ?? '-' }}% ／ 新算法 {{ windMainCard.cycleExposureCap ?? '-' }}%
-                                    </div>
-                                    <div class="text-[11px] text-[#68707A]">
-                                        舊程式標籤：{{ activeWindReport?.legacy_label || windCompareRows[0]?.legacy_label || '-' }}
+                                    <div class="text-[11px] font-bold text-[#68707A]">水位上限怎麼定</div>
+                                    <div class="text-xs text-[#1B2A4A] leading-relaxed">
+                                        {{ windMarket === 'tw' ? '看櫃買循環：強風 85%、交界 45%、無風 25%' : '費半、那斯達克都強風 85%；只有費半強風 70%；交界 45%；費半無風 25%（交界時那斯達克無風也是 25%）' }}
                                     </div>
                                 </div>
                                 <div class="p-3.5 rounded-xl bg-[#FAF8F4] border border-[#E6E1D6] space-y-1">
@@ -616,8 +607,8 @@
                                                     {{ ev.label || ev.regime }}
                                                 </span>
                                                 <span v-if="ev.daily_wind" class="text-[11px] text-[#5B636E]">日風度 {{ ev.daily_wind }}</span>
-                                                <span v-if="ev.max_exposure_pct != null" class="font-num text-[11px] text-[#68707A] whitespace-nowrap">
-                                                    水位上限 {{ ev.max_exposure_pct }}%<span v-if="ev.cycle_exposure_pct != null">（新算法 {{ ev.cycle_exposure_pct }}%）</span>
+                                                <span v-if="cycleExposureLimit(windMarket, ev.label || ev.regime) != null" class="font-num text-[11px] text-[#68707A] whitespace-nowrap">
+                                                    水位上限 {{ cycleExposureLimit(windMarket, ev.label || ev.regime) }}%
                                                 </span>
                                             </div>
                                             <div v-if="ev.summary" class="text-[11px] text-[#68707A] mt-1 break-words">
@@ -647,8 +638,8 @@
                                                     {{ ev.label || ev.regime }}
                                                 </span>
                                                 <span v-if="ev.daily_wind" class="text-[11px] text-[#5B636E]">日風度 {{ ev.daily_wind }}</span>
-                                                <span v-if="ev.max_exposure_pct != null" class="font-num text-[11px] text-[#68707A] whitespace-nowrap">
-                                                    水位上限 {{ ev.max_exposure_pct }}%<span v-if="ev.cycle_exposure_pct != null">（新算法 {{ ev.cycle_exposure_pct }}%）</span>
+                                                <span v-if="cycleExposureLimit(windMarket, ev.label || ev.regime) != null" class="font-num text-[11px] text-[#68707A] whitespace-nowrap">
+                                                    水位上限 {{ cycleExposureLimit(windMarket, ev.label || ev.regime) }}%
                                                 </span>
                                             </div>
                                             <div v-if="ev.index != null" class="font-num text-[11px] text-[#5B636E] mt-1 flex items-center gap-2 flex-wrap">
@@ -677,7 +668,7 @@
                                     <thead class="text-[11px] text-[#68707A] border-b border-[#E6E1D6]">
                                         <tr>
                                             <th class="py-2 pr-3">日期</th><th class="py-2 pr-3">APP</th><th class="py-2 pr-3">程式（新）</th>
-                                            <th class="py-2 pr-3">程式（舊）</th><th class="py-2 pr-3">水位 現行／新</th><th class="py-2 pr-3 text-right">乖離</th>
+                                            <th class="py-2 pr-3">程式（舊）</th><th class="py-2 pr-3">水位上限</th><th class="py-2 pr-3 text-right">乖離</th>
                                             <th class="py-2 pr-3 text-right">MACD 柱變化</th><th class="py-2 pr-3">結果</th><th class="py-2">說明</th>
                                         </tr>
                                     </thead>
@@ -687,7 +678,7 @@
                                             <td class="py-2 pr-3 whitespace-nowrap">{{ r.app_cycle || '無讀數' }}<span v-if="r.app_daily_wind">・{{ r.app_daily_wind }}</span></td>
                                             <td class="py-2 pr-3 whitespace-nowrap">{{ r.calc_cycle }}・{{ r.calc_daily_wind }}</td>
                                             <td class="py-2 pr-3 whitespace-nowrap text-[#8A919B]">{{ r.legacy_label || '-' }}</td>
-                                            <td class="py-2 pr-3 font-num whitespace-nowrap">{{ r.max_exposure_pct ?? '-' }}%／{{ r.cycle_exposure_pct ?? '-' }}%</td>
+                                            <td class="py-2 pr-3 font-num whitespace-nowrap">{{ cycleExposureLimit(windMarket, r.app_cycle || r.calc_cycle) ?? '-' }}%</td>
                                             <td class="py-2 pr-3 font-num text-right whitespace-nowrap" :class="getSignedColorClass(r.bias_20ma_pct)">{{ formatSignedPct(r.bias_20ma_pct, 2) }}</td>
                                             <td class="py-2 pr-3 font-num text-right whitespace-nowrap" :class="getSignedColorClass(r.macd_osc_change)">{{ formatSigned(r.macd_osc_change, 2) }}</td>
                                             <td class="py-2 pr-3 font-bold whitespace-nowrap" :class="r.match === false ? 'text-[#8C2B23]' : 'text-[#5B636E]'">{{ r.match === true ? '一致' : (r.match === false ? '不同' : '無法比對') }}</td>
@@ -761,13 +752,9 @@
                             <svg class="jp-ico jp-ico-sm"><use href="#ico-alert"></use></svg>
                             <span>資料已過期</span>
                         </span>
-                        <span v-else-if="isClosePhase(appListPhase) && activeAppListMarket && activeAppListMarket.scanned_at"
-                              class="font-num text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#EEF3FA] text-[#1B2A4A] border border-[#BAC8E0] whitespace-nowrap">
-                            {{ appListTimeLabel }}
-                        </span>
-                        <span v-else-if="appListFreshness.state === 'closed'"
+                        <span v-else-if="appListFreshness.state === 'closed' && !isClosePhase(appListPhase)"
                               class="font-num text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#FAF8F4] text-[#5B636E] border border-[#E6E1D6] whitespace-nowrap">
-                            {{ appListFreshness.badge }}
+                            休市中
                         </span>
                         <span v-else-if="appListFreshness.state === 'fresh'"
                               class="font-num text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#F2F8F5] text-[#2B7A54] border border-[#BFE2D1] whitespace-nowrap">
@@ -1113,7 +1100,7 @@
                                 <span class="jp-stamp text-[11px] font-bold px-2 py-0.5 text-[#8B3A3A]">每組各 100 萬</span>
                                 <span class="text-[11px] px-2 py-0.5 rounded-full bg-[#F2F8F5] text-[#2B7A54] border border-[#CFE6DA] font-bold">與個人帳本 100% 隔離</span>
                             </div>
-                            <p class="text-xs text-[#68707A] mt-1 break-words">全能 vs 打工型 vs 上班族型 vs 老闆型｜同母體、同資金、同成本與風度水位規則｜盤中每 3 分鐘模擬交易、含擬真稅費、零股、風險定倉與分批停利</p>
+                            <p class="text-xs text-[#68707A] mt-1 break-words">全能 vs 打工型 vs 上班族型 vs 老闆型｜同母體、同資金、同成本與風度水位規則｜盤中每 3 分鐘模擬交易、含擬真稅費、零股、風險定倉；漲 10% 後停損移到成本，不分批賣</p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 text-xs shrink-0">
                             <button @click="loadAIFundState(true)" :disabled="aiFundLoading"
@@ -1221,7 +1208,7 @@
                             </div>
                             <div class="rounded-xl border border-[#E6E1D6] p-3.5 bg-[#FCFBF8]">
                                 <div class="font-bold text-[#B89558] mb-1">打工型（純打工規則）</div>
-                                <p class="text-[#5B636E]">僅依打工型條件買賣，短線動能節奏；台股套用循環水位，美股僅在強風操作、採美股日風度水位上限。</p>
+                                <p class="text-[#5B636E]">僅依打工型條件買賣，短線動能節奏；台股套用循環水位，美股僅在費半、那斯達克都是強風循環時操作。</p>
                             </div>
                             <div class="rounded-xl border border-[#E6E1D6] p-3.5 bg-[#FCFBF8]">
                                 <div class="font-bold text-[#2E6B8A] mb-1">上班族型（台股週趨勢 ／ 美股修訂版）</div>
@@ -1232,7 +1219,7 @@
                                 <p class="text-[#5B636E]">僅依老闆型條件操作，含分批加碼與單檔上限控管；依據探索性回測，打工與老闆型設立旨在與全能及大盤長期對照，至少觀察 12 個月涵蓋三種循環。</p>
                             </div>
                         </div>
-                        <p class="text-[11px] text-[#68707A] break-words">水位規則：台股依櫃買 20MA 循環（強風 85%／5 檔、交界 45%／3 檔、無風 25%／2 檔）；美股沿用日風度上限（強風 85%、陣風 70%、交界 45%、無風 25%）。全體適用收盤前確認窗口（硬停損即時）、禁當沖與停損冷卻。</p>
+                        <p class="text-[11px] text-[#68707A] break-words">水位規則：台股依櫃買 20MA 循環（強風 85%／5 檔、交界 45%／3 檔、無風 25%／2 檔）；美股依費半＋那斯達克循環（都強風 85%、只有費半強風 70%、交界 45%、費半無風 25%；交界時那斯達克無風也是 25%）。全體適用收盤前確認窗口（硬停損即時）、禁當沖與停損冷卻。</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div v-for="s in aiFundStats" :key="s.group" class="rounded-xl border border-[#EFECE4] bg-[#FAF8F4] p-3.5 text-xs font-num space-y-1">
                                 <div class="font-bold font-sans flex items-center gap-1.5" :style="{ color: s.color }">
@@ -2358,7 +2345,7 @@
                     <div class="text-xs text-[#5B636E] bg-[#FAF8F4] px-3 py-1.5 rounded-lg border border-[#ECE7DC] flex-1 lg:max-w-2xl space-y-1">
                         <div v-if="tabWind" class="text-[11px]">
                             <span v-if="tabWind.noLive" class="font-bold text-[#8C2B23]">目前無即時資料，以下是最後有效值（{{ tabWind.validAt || tabWind.date }}）｜</span>
-                            {{ tabWind.date }} {{ tabWind.status }}｜循環取自{{ tabWind.cycleSource }}、日風度取自{{ tabWind.dailySource }}｜水位上限 {{ tabWind.cap }}%<span v-if="tabWind.capNew != null">（新算法對照 {{ tabWind.capNew }}%，未採用）</span>
+                            {{ tabWind.date }} {{ tabWind.status }}｜循環取自{{ tabWind.cycleSource }}、日風度取自{{ tabWind.dailySource }}｜水位上限 {{ tabWind.cap ?? '-' }}%
                         </div>
                         <div><span class="font-bold text-[#1B2A4A]">指引：</span>{{ windGuidance }}<span v-if="tabWind && tabWind.daily && currentWind !== tabWind.daily" class="text-[#8C2B23]">（這是「{{ currentWind }}」的說明，目前日風度是「{{ tabWind.daily }}」）</span></div>
                     </div>
@@ -2428,7 +2415,7 @@
                     </div>
                 </section>
 
-                <!-- 2.5 持股5檔集中控管 ＆ 金字塔分批買進預算試算列 -->
+                <!-- 2.5 持股5檔集中控管 ＆ 單檔與老闆型分批預算試算列 -->
                 <section class="washi-card px-4 py-3 sm:px-5 sm:py-3.5 border flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5"
                          :class="pyramidPlanSummary.excess > 0 ? 'border-[#E6C7C4] bg-[#FFFDFC]' : 'border-[#E6E1D6]'">
                     <div class="flex flex-wrap items-center gap-2 text-xs">
@@ -2440,7 +2427,7 @@
                             <template v-else>（已滿 5 檔・限汰弱換強）</template>
                         </span>
                         <span class="text-[#5B636E]">
-                            單股 1/5 目標總額 <strong class="font-num text-[#1B2A4A]">{{ curr }}{{ formatNumber(pyramidPlanSummary.singleBudget) }}</strong>
+                            打工／上班族單檔上限 20% <strong class="font-num text-[#1B2A4A]">{{ curr }}{{ formatNumber(pyramidPlanSummary.singleBudget) }}</strong>
                             <template v-if="pyramidPlanSummary.activeCount < pyramidPlanSummary.targetMax && pyramidPlanSummary.usableCash > 0">
                                 ｜本次現金可買總額 <strong class="font-num text-[#2B7A54]">{{ curr }}{{ formatNumber(pyramidPlanSummary.effectiveBudget) }}</strong>
                             </template>
@@ -2453,16 +2440,14 @@
                         </span>
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-num">
-                        <span class="text-[#68707A] font-sans font-bold">🔺 老闆型金字塔(20/30/50%)：</span>
+                        <span class="text-[#68707A] font-sans font-bold">老闆型單檔上限 10%</span>
                         <span class="px-2 py-0.5 rounded bg-[#FAF8F4] border border-[#E6E1D6] text-[#1B2A4A]">
-                            第1批(20%) {{ curr }}{{ formatNumber(pyramidPlanSummary.t1) }}
+                            {{ curr }}{{ formatNumber(pyramidPlanSummary.bossBudget) }}
                         </span>
-                        <span class="px-2 py-0.5 rounded bg-[#FAF8F4] border border-[#E6E1D6] text-[#1B2A4A]">
-                            第2批(30%) {{ curr }}{{ formatNumber(pyramidPlanSummary.t2) }}
+                        <span v-if="pyramidPlanSummary.bossBatches" class="px-2 py-0.5 rounded bg-[#EEF6F1] border border-[#CDE3D6] text-[#2B7A54] font-bold">
+                            {{ tabWind.cycle }}分 {{ pyramidPlanSummary.bossBatches }} 批・每批約 {{ curr }}{{ formatNumber(pyramidPlanSummary.bossPerBatch) }}
                         </span>
-                        <span class="px-2 py-0.5 rounded bg-[#EEF6F1] border border-[#CDE3D6] text-[#2B7A54] font-bold">
-                            第3批(50%) {{ curr }}{{ formatNumber(pyramidPlanSummary.t3) }}
-                        </span>
+                        <span v-else class="text-[#8C2B23] font-sans">循環無資料，暫不分批</span>
                     </div>
                 </section>
 
@@ -3389,10 +3374,10 @@
                     { level: '無風', iconId: 'ico-wind-calm', colorClass: 'text-[#68707A]', cycle: '低買築底' }
                 ];
                 const windGuidance = computed(() => ({
-                    '強風': '站上 20MA、日 MACD 柱上升。打工快進快出（禁追連噴 3 紅 K）、上班族做週趨勢拉回、老闆分 3~5 批（單股上限 20%）。',
+                    '強風': '站上 20MA、日 MACD 柱上升。打工快進快出（禁追連噴 3 紅 K）、上班族做週趨勢拉回、老闆型只買拉回（批數看循環，單檔上限 10%）。',
                     '亂流': '站上 20MA、日 MACD 柱下降。當日震盪不追漲；老闆型破 60MA 季線果斷減碼、絕不凹單。',
                     '陣風': '跌破 20MA、日 MACD 柱上升。轉強試單期，鎖定成值 >20 億＋營收創高主流股，破防果斷落袋。',
-                    '無風': '跌破 20MA、日 MACD 柱下降。打工／上班族收回現金，老闆型拆 5~10 批（單股上限 20%、嚴禁融資正二）低吸 20/60MA 以下。'
+                    '無風': '跌破 20MA、日 MACD 柱下降。打工／上班族收回現金，老闆型小額分批（批數看循環，單檔上限 10%、嚴禁融資正二）。'
                 }[currentWind.value] || '尚無日風度資料。'));
 
                 const curr = computed(() => currentTab.value === 'TW' ? '$' : (currentTab.value === 'US' ? 'US$' : 'NT$'));
@@ -3449,10 +3434,11 @@
                     const effectiveBudget = (activeCount < targetMax && usableCash > 0) ? Math.min(singleBudget, usableCash) : singleBudget;
                     const rnd = (v) => currentTab.value === 'US' ? Math.round(v * 100) / 100 : Math.round(v);
                     const b = rnd(effectiveBudget);
-                    const t1 = rnd(b * 0.2);
-                    const t2 = rnd(b * 0.3);
-                    const t3 = rnd(Math.max(0, b - t1 - t2));
-                    return { targetMax, activeCount, excess, remainingSlots, usableCash: rnd(usableCash), singleBudget: rnd(singleBudget), effectiveBudget: b, t1, t2, t3 };
+                    // 與 AI 帳戶同批數（config/ai_fund.yaml boss_tranches_by_wind）：強風 3、交界 5、無風 10
+                    const bossBudget = rnd(Math.max(0, baseEq) * 0.1);
+                    const bossBatches = ({ 85: 3, 70: 5, 45: 5, 25: 10 })[tabWind.value?.cap] || 0;
+                    const bossPerBatch = bossBatches ? rnd(bossBudget / bossBatches) : 0;
+                    return { targetMax, activeCount, excess, remainingSlots, usableCash: rnd(usableCash), singleBudget: rnd(singleBudget), effectiveBudget: b, bossBudget, bossBatches, bossPerBatch };
                 });
 
                 const getTabTotalPortfolioValue = (market) => {
@@ -4896,7 +4882,7 @@ section('四組人格帳戶', '全能 vs 三種純種人格，同條件對照', 
 ['基準', [`與 ${benchLabel} 對照，同時追蹤報酬、最大回撤與水位`]]
 ]);
 section('操作規則', '風度決定水位，紀律決定結果', 4, [
-['風度水位', [market === 'US' ? '美股日風度：強風 85%｜陣風 70%｜交界 45%｜無風 25%' : '台股循環水位：強風 85%｜交界 45%｜無風 25%']],
+['風度水位', [market === 'US' ? '美股循環水位：都強風 85%｜只有費半強風 70%｜交界 45%｜費半無風 25%' : '台股循環水位：強風 85%｜交界 45%｜無風 25%']],
 ['紀律與防守', ['收盤前確認均線破防，硬停損維持即時', '禁當沖、停損冷卻、嚴守單檔風險上限']]
 ]);
 section('怎麼追蹤', '每日戰報＋每週週報', 5, [
@@ -6358,6 +6344,16 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     const rows = windCompare.value && windCompare.value[windMarket.value || 'tw'];
                     return Array.isArray(rows) ? rows : [];
                 });
+                // 水位上限與 AI 帳戶同一套：台股看櫃買循環；美股看費半＋那斯達克（同 map_primary_secondary_cycles_to_regime）
+                const cycleExposureLimit = (mkt, primary, secondary = '') => {
+                    const c = canonicalCycleLabel(primary);
+                    const s = secondary ? canonicalCycleLabel(secondary) : '';
+                    const us = String(mkt || '').toLowerCase() === 'us';
+                    if (c === '強風循環') return !us || s === '強風循環' ? 85 : 70;
+                    if (c === '循環交界') return us && s === '無風循環' ? 25 : 45;
+                    if (c === '無風循環') return 25;
+                    return null;
+                };
                 // 全站唯一的風度來源：每日對照最新一列，並比對 app_lists 的盤後收盤／確認版（confirm > close > 盤中）
                 const marketWind = (mkt) => {
                     const key = String(mkt || '').toLowerCase();
@@ -6390,7 +6386,7 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                         dailySource: appDaily ? 'APP' : '程式',
                         date: r?.date || listWind?.trading_day || listMkt?.trading_day || '',
                         status: r?.status || (isClosePhase(listWind?.phase || listMkt?.phase) ? '收盤' : '盤中'),
-                        cap: r?.max_exposure_pct, capNew: r?.cycle_exposure_pct,
+                        cap: cycleExposureLimit(key, appCycle || r?.calc_cycle, listParsed && listParsed.primary === appCycle ? listParsed.secondary : ''),
                         noLive: st.ok === false,
                         validAt: String(st.last_valid_at || '').slice(0, 16).replace('T', ' ')
                     };
@@ -6631,17 +6627,8 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     const dailyWind = appDaily || calcDaily;
                     const dailyWindSource = appDaily ? 'APP' : (calcDaily ? '程式計算' : '');
 
-                    const exposureCap = rep?.max_exposure_pct ?? latestRow?.max_exposure_pct ?? null;
-                    const cycleExposureCap = rep?.cycle_exposure_pct ?? latestRow?.cycle_exposure_pct ?? null;
-                    const exposureBasisDate = rep?.date || latestRow?.date || '';
-                    const exposureBasisDateShort = exposureBasisDate ? formatMonthDayTime(exposureBasisDate) : '';
-                    const exposureBasisLabel = String(
-                        rep?.legacy_label || latestRow?.legacy_label || rep?.label || latestRow?.calc_cycle || ''
-                    ).trim();
-                    const exposureBasisDiffers = Boolean(
-                        exposureBasisLabel && displayCycle &&
-                        normalizeWindShortLabel(exposureBasisLabel) !== normalizeWindShortLabel(displayCycle)
-                    );
+                    const secondaryCycle = listParsed.secondary || parsedSum.secondary || '';
+                    const exposureCap = cycleExposureLimit(mkt, displayCycle, secondaryCycle);
 
                     const scanTs = appReadAt || intraApp?.timestamp || listMkt?.scanned_at || '';
                     const resolvedPhase = normalizeAppListPhase(
@@ -6670,16 +6657,12 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                         dailyWind,
                         dailyWindSource,
                         exposureCap,
-                        cycleExposureCap,
-                        exposureBasisDateShort,
-                        exposureBasisLabel,
-                        exposureBasisDiffers,
                         dataTimeText,
                         phaseBadge,
                         appPhase: resolvedPhase,
                         isClosePhase: isClosePhase(resolvedPhase),
                         freshness,
-                        secondaryCycle: listParsed.secondary || parsedSum.secondary || '',
+                        secondaryCycle,
                         fearGreedText: usParsed.fearGreed || ''
                     };
                 });
@@ -6727,7 +6710,7 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                         return [
                             { role: '打工', text: '第一時間去槓桿（降回 100% 以下）並保守／停開新倉', source: '課程：風度儀表板' }, // config/COURSE_RULES.md:83
                             { role: '上班', text: '第一時間去槓桿（降回 100% 以下）並保守／停開新倉', source: '課程：風度儀表板、上班族型' }, // config/COURSE_RULES.md:83, 95
-                            { role: '老闆', text: '開始減碼；分批 3–5 筆', source: '課程：風度儀表板、老闆型' }, // config/COURSE_RULES.md:83, 102
+                            { role: '老闆', text: '分 5–10 批；每批變小、多分幾批或暫停加碼', source: '台股 APP：老闆型策略文' },
                             { role: '成長', text: '沒方向不適用（僅無風－陣風／崩盤適用）', source: '課程：成長型' } // config/COURSE_RULES.md:104
                         ];
                     }
@@ -6743,7 +6726,7 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                         return [
                             { role: '打工', text: '強風－亂流循環勝率 > 60%（雙強風可積極）', source: '課程：打工型' }, // config/COURSE_RULES.md:98
                             { role: '上班', text: '強風－亂流循環勝率 > 50%', source: '課程：上班族型' }, // config/COURSE_RULES.md:95-96
-                            { role: '老闆', text: '全風度皆可，強風分 2–3 筆（等待時間短）', source: '課程：老闆型' }, // config/COURSE_RULES.md:102
+                            { role: '老闆', text: '分 3–5 批，只買下跌', source: '台股 APP：老闆型策略文' },
                             { role: '成長', text: '強風亂流不適用（僅無風－陣風／崩盤適用）', source: '課程：成長型' } // config/COURSE_RULES.md:104
                         ];
                     }
@@ -7641,7 +7624,7 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     localServerStatus, cloudSyncStatus, storageBadgeText, editingCapital, isRefreshingPrices, autoRefreshEnabled, priceUpdatedAt, priceStatusMessage, refreshAllPrices, toggleAutoRefresh,
                     isLocalEnv, aiFundState, aiFundMarket, aiFundView, aiFundLoading, aiFundRunning, aiFundStatusMsg, aiFundHistoryStatus, showArchivedAccounts, aiFundActiveGroups, aiFundViewOptions, aiGroupLabel, aiGroupShortLabel, aiGroupColor, aiFundGroupCards, aiFundArchivedCards, aiReportGroups, aiFundPositions, aiFundReports, aiFundTrades, aiFundStats, aiFundTradesGrouped, isTradeNodeExpanded, toggleTradeNode, setAllTradeNodes, aiPersonaLabel, aiSourceLabel, windRegimeLabel, reportSessionLabel, showStrategyChangelog, strategyChangelogText, toggleStrategyChangelog, igPreview, prepareIGExport, igSwitchSet, copyIGText, downloadIGImages, loadAIFundState, runAIFundNow, toggleAIReport, isAIReportExpanded, aiFundReportsGrouped, isReportNodeExpanded, toggleReportNode, setAllReportNodes,
                     windMarket, setWindMarket, showWindDetails, toggleWindDetails, activeWindReport, windReport, windReportUs, windMainCard, windPrincipleRows, windLoading, windIntraday, windCompareRows, windIntradayMarket, windIntradayAppEvents, windIntradayFreeEvents, windIntradayTwCount, windIntradayUsCount, normalizeWindShortLabel, windCourseShortLabel, windAppShortLabel, windAppSummary, windMismatch, getWindBannerClass, formatFixed, formatSigned, formatSignedPct, getSignedColorClass, fetchWindDashboard, fetchWindIntraday,
-                    appListsData, appListsLoading, appListMarket, setAppListMarket, appListPersona, activeAppListMarket, appListHasData, appListFreshness, appListPhase, appListTimeLabel, isClosePhase, normalizeAppListPhase, formatPhaseTimeLabel, appListIsNoData, appListPersonaTabs, appListVisibleStrategies, getAppSymbolStrategies, getLocalHoldingMatch, formatAppItemPrice, formatMonthDayTime, isAppStrategyExpanded, toggleAppStrategyExpand, getVisibleStrategyItems, isAppDroppedExpanded, toggleAppDroppedExpand, isAppStockDetailExpanded, toggleAppStockDetail, fetchAppLists, showCourseScreener, toggleCourseScreener,
+                    cycleExposureLimit, appListsData, appListsLoading, appListMarket, setAppListMarket, appListPersona, activeAppListMarket, appListHasData, appListFreshness, appListPhase, appListTimeLabel, isClosePhase, normalizeAppListPhase, formatPhaseTimeLabel, appListIsNoData, appListPersonaTabs, appListVisibleStrategies, getAppSymbolStrategies, getLocalHoldingMatch, formatAppItemPrice, formatMonthDayTime, isAppStrategyExpanded, toggleAppStrategyExpand, getVisibleStrategyItems, isAppDroppedExpanded, toggleAppDroppedExpand, isAppStockDetailExpanded, toggleAppStockDetail, fetchAppLists, showCourseScreener, toggleCourseScreener,
                     screenerUniverseOptions, screenerUniverse, screenerUniverseLabel, screenerPersona, screenerPersonaOptions, screenerStrategy, screenerVisibleStrategies, screenerReport, screenerLoading, isOfficeWorkerSelected, screenerSortLabel, screenerRows, getScreenerStrategyCount, formatScreenerNote, fetchScreenerData,
                     getRecordAdvice, getGroupAdvice, getAdviceBadgeClass, quoteTag, groupQuoteTag, priceDay, tabWind
                 };
