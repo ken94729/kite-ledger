@@ -5663,45 +5663,52 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     if (role === '打工型' && roi <= -5) return { tag: '停損撤退', text: `短線虧損 ${roi.toFixed(1)}% 觸及打工型 -5% 硬停損（停損價 ${f2(costStop)}），${sellHint(ma5d, '全數停損撤退')}，嚴禁凹單轉老闆型`, date: todayDate };
                     if (role === '上班族型' && roi <= -7) return { tag: '停損撤退', text: `波段虧損 ${roi.toFixed(1)}% 觸及上班族 -7% 硬停損（停損價 ${f2(costStop)}），${sellHint(ma20d, '全數停損控險')}`, date: todayDate };
                     if (role === '老闆型' && roi <= -20) return { tag: '停損撤退', text: `中長線虧損 ${roi.toFixed(1)}% 觸及老闆型 -20% 硬停損（停損價 ${f2(costStop)}），${sellHint(ma20w || ma60d, '果斷停損汰弱')}`, date: todayDate };
-                    if (!['打工型', '上班族型', '老闆型'].includes(role) && roi <= -10) return { tag: '停損撤退', text: `波段虧損 ${roi.toFixed(1)}% 觸及${role} -10% 硬停損（停損價 ${f2(costStop)}），${sellHint(ma5w || ma20w, '執行停損減碼')}`, date: todayDate };
+                    if (!['打工型', '上班族型', '老闆型'].includes(role) && roi <= -10) return { tag: '停損撤退', text: `波段虧損 ${roi.toFixed(1)}% 觸及${role} -10% 硬停損（停損價 ${f2(costStop)}），${sellHint(ma5w || ma20w, '全數停損')}`, date: todayDate };
                     if (ma20w && p < ma20w && roi <= -10) return { tag: '停損撤退', text: `跌破 20W(${f2(ma20w)})${ma240d ? '／年線(' + f2(ma240d) + ')' : ''} 且虧損 ${roi.toFixed(1)}%，${sellHint(ma20w, '停損或汰弱換股')}`, date: todayDate };
 
+                    // +10% 以上：與 AI 帳戶同規則——停損移到成本、不分批賣，觸發出場條件就全部賣出
+                    let holdExit = '';
                     if (roi >= 10) {
                         const belowPrevWk = prevWkClose !== null && p < Number(prevWkClose);
-                        const wMacdFalling = wMacdRising === false && (role !== '上班族型' || roi >= 15);
-                        if (roi <= 12.5 && ((ma5d && p < ma5d) || belowPrevWk || wMacdFalling)) {
-                            return { tag: '分批停利', text: `獲利回落至 +${roi.toFixed(1)}% 貼近+10%防線且動能轉弱，${sellHint(ma5d, '先落袋鎖利')}${wkWarn}`, date: todayDate };
+                        let why = '', anchorPx = null, timing = '收盤前確認後全部賣出';
+                        if (role === '打工型') {
+                            holdExit = `跌破5D(${f2(ma5d)})或5日未創高`;
+                            if (daysNoHigh !== null && Number(daysNoHigh) >= 5) { why = `已${daysNoHigh}日未創高`; anchorPx = ma5d; timing = '全部賣出'; }
+                            else if (ma5d && p < ma5d) { why = `跌破5D(${f2(ma5d)})`; anchorPx = ma5d; }
+                        } else if (role === '上班族型') {
+                            const use5d = sName === '強勢週風箏' && Boolean(ma5d);
+                            const line = use5d ? ma5d : ma10d;
+                            const lineName = use5d ? '5D' : '10D';
+                            if (roi >= 15) {
+                                holdExit = `週MACD柱轉向下或跌破${lineName}(${f2(line)})`;
+                                if (wMacdRising === false) { why = '週MACD柱轉向下'; anchorPx = line; timing = '週五收盤前仍轉下就全部賣出'; }
+                            } else {
+                                holdExit = `週五收盤低於上週五(${f2(prevWkClose)})或跌破${lineName}(${f2(line)})`;
+                                if (belowPrevWk) { why = `低於上週五(${f2(prevWkClose)})`; anchorPx = prevWkClose; timing = '週五收盤前仍低於就全部賣出'; }
+                            }
+                            if (line && p < line) { why = `跌破${lineName}(${f2(line)})`; anchorPx = line; timing = '收盤前確認後全部賣出'; }
+                        } else {
+                            holdExit = `週五收盤低於上週五(${f2(prevWkClose)})或跌破5W(${f2(ma5w)})`;
+                            if (role === '老闆型' && ma5w && p < ma5w) { why = `跌破5W(${f2(ma5w)})`; anchorPx = ma5w; }
+                            else if (belowPrevWk) { why = `低於上週五(${f2(prevWkClose)})`; anchorPx = prevWkClose; timing = '週五收盤前仍低於就全部賣出'; }
                         }
-                        if (role === '打工型' && ((daysNoHigh !== null && Number(daysNoHigh) >= 5) || (ma5d && p < ma5d))) {
-                            const why = (daysNoHigh !== null && Number(daysNoHigh) >= 5) ? `已${daysNoHigh}日未創高` : `跌破單一5D(${f2(ma5d)})`;
-                            return { tag: '分批停利', text: `放飛中(+${roi.toFixed(1)}%)${why}，${sellHint(ma5d, '全數停利出場')}、絕不變長投`, date: todayDate };
-                        }
-                        if (['上班族型', '老闆型'].includes(role) && (belowPrevWk || wMacdFalling)) {
-                            const why = belowPrevWk ? `低於上週五(${f2(prevWkClose)})` : '週MACD柱轉向下';
-                            return { tag: '分批停利', text: `放飛中(+${roi.toFixed(1)}%)${why}，${sellHint(prevWkClose, '分批停利 1/2')}${wkWarn}`, date: todayDate };
-                        }
-                        if (roi >= 30) {
-                            const ref = prevWkClose ? `上週五(${f2(prevWkClose)})／5W(${f2(ma5w)})` : `關鍵均線(${f2(ma5w || ma20d || c)})`;
-                            return { tag: '分批停利', text: `獲利達 +${roi.toFixed(1)}%，${sellHint(null, '先停利一半')}並沿 ${ref} 移動停利（啟用週/月MACD抱單）`, date: todayDate };
-                        }
-                        if (roi >= 15 || (bias5w !== null && bias5w >= 12)) {
-                            return { tag: '分批停利', text: `獲利 +${roi.toFixed(1)}% 已拉開緩衝，${sellHint(null, '分批停利 1/3~1/2')}、守+10%保利線並沿 5W(${f2(ma5w)}) 續抱`, date: todayDate };
-                        }
+                        if (why) return { tag: '停利出場', text: `放飛中(+${roi.toFixed(1)}%)${why}，${sellHint(anchorPx, timing)}${wkWarn}`, date: todayDate };
                     }
 
-                    if (role === '老闆型' && ma60d && p < ma60d) return { tag: '破線警戒', text: `失守 60MA 季線(${f2(ma60d)})${ma240d ? '（年線 ' + f2(ma240d) + ' 為最後防線）' : ''}，${sellHint(ma60d, '減碼 1/2 控險')}、暫停加碼${wkWarn}`, date: todayDate };
-                    if (ma20w && p < ma20w) return { tag: '破線警戒', text: `失守 20W(${f2(ma20w)}) 中長線轉弱，${sellHint(ma20w, '分批減倉 1/2')}，站回前勿加碼${wkWarn}`, date: todayDate };
+                    if (role === '老闆型' && ma60d && p < ma60d) return { tag: '破線警戒', text: `失守 60MA 季線(${f2(ma60d)})${ma240d ? '（年線 ' + f2(ma240d) + ' 為最後防線）' : ''}，循環交界時${sellHint(ma60d, '全部賣出')}，其他循環暫停加碼${wkWarn}`, date: todayDate };
+                    if (ma20w && p < ma20w) return { tag: '破線警戒', text: `失守 20W(${f2(ma20w)}) 中長線轉弱，${sellHint(ma20w, '收盤前確認後全部賣出')}${wkWarn}`, date: todayDate };
                     if (role === '打工型' && ma10d && p < ma10d) {
                         if (isStrongChase && roi < 10) return { tag: '破線警戒', text: `未放飛前嚴守策略停損價 ${f2(costStop)} (-5%)；若 2~3 日未脫離成本，${sellHint(ma10d, '汰弱換股')}`, date: todayDate };
                         return { tag: '破線警戒', text: `跌破 10D(${f2(ma10d)}) 短線動能轉弱，${sellHint(ma10d, '果斷收線出場')}`, date: todayDate };
                     }
                     if (role === '上班族型' && ma20d && p < ma20d) {
                         if (isStrongChase && roi < 10) return { tag: '破線警戒', text: `強勢週未拉開+10%前嚴守策略停損 ${f2(costStop)} (-7%)；5~10日未脫離即${sellHint(ma20d, '汰弱換股')}`, date: todayDate };
-                        return { tag: '破線警戒', text: `跌破月線 20D(${f2(ma20d)})，${sellHint(ma20d, '先減碼 1/2')}並觀察週五能否站回 5W(${f2(ma5w)})${wkWarn}`, date: todayDate };
+                        return { tag: '破線警戒', text: `跌破月線 20D(${f2(ma20d)})，${sellHint(ma20d, '收盤前確認後全部賣出')}${wkWarn}`, date: todayDate };
                     }
                     if (role === '上班族型' && bias10d !== null && bias10d > 10 && roi < 10) return { tag: '破線警戒', text: `距 10D(${f2(ma10d)}) 正乖離 +${bias10d.toFixed(1)}% (>10%)，勿追高、建議等拉回 ${f2(ma20d)}~${f2(ma10d)} 再加碼`, date: todayDate };
-                    if (ma5w && p < ma5w && (wkDeath || wMacdRising === false)) return { tag: '破線警戒', text: `失守 5W(${f2(ma5w)}) 且週MACD/KD轉弱，${sellHint(ma5w, '逢反彈減碼 1/2')}${wkWarn}`, date: todayDate };
-                    if (bias5w !== null && bias5w >= 12 && roi > 5) return { tag: '分批停利', text: `獲利 +${roi.toFixed(1)}% 且 5W 正乖離偏高，${sellHint(null, '分批鎖利 1/3')}、防守上移成本 ${f2(c)}`, date: todayDate };
+                    if (ma5w && p < ma5w && (wkDeath || wMacdRising === false)) return { tag: '破線警戒', text: `失守 5W(${f2(ma5w)}) 且週MACD/KD轉弱，${sellHint(ma5w, '收盤前確認後全部賣出')}${wkWarn}`, date: todayDate };
+                    if (roi >= 10) return { tag: '獲利續抱', text: `獲利 +${roi.toFixed(1)}%，停損移到成本 ${f2(c)}，不分批賣；${holdExit}再全部賣出${wkWarn}`, date: todayDate };
+                    if (bias5w !== null && bias5w >= 12 && roi > 5) return { tag: '獲利續抱', text: `獲利 +${roi.toFixed(1)}%，離 5W 偏遠 (+${bias5w.toFixed(1)}%)，不追高加碼、不分批賣；漲到 +10% 後停損移到成本 ${f2(c)}${wkWarn}`, date: todayDate };
                     if (ma5w && p < ma5w) {
                         const sup = (role === '老闆型' && ma60d) ? `守 60MA(${f2(ma60d)})／20W(${f2(ma20w)})` : (ma20w ? `守 20W(${f2(ma20w)})` : `守策略停損 ${f2(costStop)}`);
                         const buyRef = ma20w ? f2(ma20w) : f2(Number(ma5w) * 0.97);
@@ -5710,7 +5717,7 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                     if (ma5w && bias5w !== null && bias5w >= -2.5 && bias5w <= 3.5) return { tag: '拉回觀察', text: `貼近 5W(${f2(ma5w)}) 支撐（乖離 ${bias5w >= 0 ? '+' : ''}${bias5w.toFixed(1)}%），建議拉回買價 ${f2(Number(ma5w) * 0.98)}~${f2(Number(ma5w) * 1.02)}、策略停損 ${f2(costStop)}${wkWarn}`, date: todayDate };
                     const anchor = ma5w ? `5W(${f2(ma5w)})` : (costStop ? `成本硬停損 ${f2(costStop)}` : '關鍵均線');
                     const trendNote = (role === '打工型' && dMacdRising) ? '日MACD柱向上(金流延續)' : (wMacdRising ? '週MACD柱向上(金流延續)' : (ma5wRising ? '均線走揚' : '結構穩健'));
-                    const kiteNote = roi >= 10 ? '（已放飛>+10%，守上週五/均線）' : (costStop ? `（策略硬停損 ${f2(costStop)}）` : '');
+                    const kiteNote = costStop ? `（策略硬停損 ${f2(costStop)}）` : '';
                     const addNote = ma5w ? `，拉回 ${f2(Number(ma5w) * 0.98)}~${f2(Number(ma5w) * 1.02)} 可分批低吸` : '';
                     return { tag: '續抱守線', text: `站穩 ${anchor} 且${trendNote}${kiteNote}，續抱讓利潤奔跑${addNote}${wkWarn}`, date: todayDate };
                 };
@@ -5763,7 +5770,8 @@ igPreview.value.msg = `下載 ${pages.length} 頁 PNG（1080x1350）`;
                 const getAdviceBadgeClass = (tag) => ({
                     '停損撤退': 'bg-[#FDF4F3] text-[#8C2B23] border border-[#F2C9C6]',
                     '破線警戒': 'bg-[#FEF6EC] text-[#B45309] border border-[#F5D0A9]',
-                    '分批停利': 'bg-[#FCF9F2] text-[#9A7434] border border-[#E7D4B5]',
+                    '停利出場': 'bg-[#FCF9F2] text-[#9A7434] border border-[#E7D4B5]',
+                    '獲利續抱': 'bg-[#F2F8F5] text-[#2B7A54] border border-[#BFE2D1]',
                     '拉回觀察': 'bg-[#F2F8F5] text-[#2B7A54] border border-[#C6E5D6]',
                     '續抱守線': 'bg-[#EEF2F9] text-[#1B2A4A] border border-[#CFD9EC]'
                 }[tag] || 'bg-[#F2EFE8] text-[#5B636E]');
